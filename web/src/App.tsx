@@ -35,7 +35,7 @@ function AppShell() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-slate-100 dark:bg-slate-950 text-slate-700 dark:text-slate-200">
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-slate-100 dark:bg-slate-950 text-slate-700 dark:text-slate-200">
         <Mountain className="h-10 w-10 animate-pulse text-sky-600 dark:text-sky-400" />
         <p className="text-sm font-extrabold">正在載入離線資料庫...</p>
       </div>
@@ -43,7 +43,10 @@ function AppShell() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 dark:bg-slate-950 pb-24">
+    <div
+      className="min-h-[100dvh] bg-slate-100 dark:bg-slate-950"
+      style={{ paddingBottom: 'calc(5.5rem + env(safe-area-inset-bottom))' }}
+    >
       <TopStatusBar onOpenSettings={() => setSettingsOpen(true)} />
 
       {/* App 內新留言即時跳出橫幅（點擊直達留言板） */}
@@ -105,11 +108,12 @@ function AppShell() {
       {/* 首次登入或點擊上方姓名時選擇隊員身分（本機記住） */}
       <IdentityPickerModal />
 
-      {/* 輕量浮動 Toast 提示 */}
+      {/* 輕量浮動 Toast 提示（避開底部導覽列與 iPhone Home Indicator） */}
       {toastMessage && (
         <div
           role="status"
-          className="fixed bottom-20 left-1/2 z-40 -translate-x-1/2 rounded-full bg-slate-900/95 dark:bg-sky-500 px-4 py-2 text-xs font-extrabold text-white dark:text-slate-950 shadow-lg whitespace-nowrap"
+          style={{ bottom: 'calc(4.75rem + env(safe-area-inset-bottom))' }}
+          className="fixed left-1/2 z-40 max-w-[92vw] -translate-x-1/2 rounded-full bg-slate-900/95 dark:bg-sky-500 px-4 py-2 text-center text-xs font-extrabold text-white dark:text-slate-950 shadow-lg"
         >
           {toastMessage}
         </div>

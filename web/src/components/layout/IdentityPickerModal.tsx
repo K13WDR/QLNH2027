@@ -36,8 +36,8 @@ export function IdentityPickerModal() {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 p-0 sm:p-4 backdrop-blur-sm">
-      <div className="w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-2xl max-h-[92vh] flex flex-col">
+    <div className="modal-backdrop">
+      <div className="modal-sheet flex flex-col">
         {/* 頂部標題 */}
         <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center gap-2.5">

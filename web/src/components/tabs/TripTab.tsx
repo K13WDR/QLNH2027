@@ -811,8 +811,8 @@ export function TripTab() {
 
       {/* 車輛新增／編輯 Modal */}
       {vehicleModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 p-0 sm:p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div className="modal-backdrop">
+          <div className="modal-sheet">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
               <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
                 {editingVehicleId ? '編輯車輛資訊' : '新增車輛'}
@@ -995,8 +995,8 @@ export function TripTab() {
 
       {/* 人員新增／編輯 Modal */}
       {memberModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/70 p-0 sm:p-4 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-5 shadow-2xl max-h-[90vh] overflow-y-auto">
+        <div className="modal-backdrop">
+          <div className="modal-sheet">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
               <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
                 {editingMemberId ? '編輯隊員資料' : '新增隊員'}

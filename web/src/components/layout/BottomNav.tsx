@@ -19,7 +19,7 @@ export function BottomNav({ activeTab, unreadBoardCount, onChange }: BottomNavPr
   return (
     <nav
       aria-label="主導覽列"
-      className="fixed bottom-0 left-0 right-0 z-30 border-t-2 border-slate-300 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md pb-[env(safe-area-inset-bottom)]"
+      className="fixed bottom-0 left-0 right-0 z-30 safe-bottom border-t-2 border-slate-300 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md"
     >
       <div className="mx-auto grid max-w-2xl grid-cols-5">
         {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
@@ -30,7 +30,7 @@ export function BottomNav({ activeTab, unreadBoardCount, onChange }: BottomNavPr
               key={key}
               type="button"
               onClick={() => onChange(key)}
-              className={`relative flex min-h-[64px] flex-col items-center justify-center gap-1 px-0.5 py-2 transition-colors active:bg-slate-100 dark:active:bg-slate-800 ${
+              className={`relative flex min-h-[60px] flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 transition-colors active:bg-slate-100 dark:active:bg-slate-800 ${
                 isActive
                   ? 'text-sky-700 dark:text-sky-300'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200'
@@ -50,7 +50,7 @@ export function BottomNav({ activeTab, unreadBoardCount, onChange }: BottomNavPr
                   </span>
                 )}
               </div>
-              <span className={`text-[11px] ${isActive ? 'font-extrabold' : 'font-semibold'}`}>
+              <span className={`text-[11px] leading-tight ${isActive ? 'font-extrabold' : 'font-semibold'}`}>
                 {label}
               </span>
             </button>

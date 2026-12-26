@@ -6,25 +6,39 @@
   html {
     -webkit-tap-highlight-color: transparent;
     scroll-behavior: smooth;
+    background-color: #f1f5f9;
+  }
+
+  html.dark {
+    background-color: #020617;
   }
 
   body {
-    padding-bottom: env(safe-area-inset-bottom);
+    overscroll-behavior-y: none;
+  }
+
+  /* 防止 iPhone 點擊表單欄位時自動放大畫面（iOS < 16px 會觸發縮放） */
+  @media (max-width: 640px) {
+    input:not([type='checkbox']):not([type='radio']),
+    select,
+    textarea {
+      font-size: 16px !important;
+    }
   }
 }
 
 @layer components {
   /* 清楚區隔「可互動輸入／勾選區」與「自動計算唯讀區」 */
   .editable-surface {
-    @apply bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl shadow-sm;
+    @apply bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-sm;
   }
 
   .readonly-surface {
-    @apply bg-slate-100/90 dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-700/90 rounded-xl;
+    @apply bg-slate-100/90 dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-700/90 rounded-2xl;
   }
 
   .input-field {
-    @apply w-full rounded-lg border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-3 py-2.5 text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-sky-600 dark:focus:border-sky-400 focus:outline-none transition-colors;
+    @apply w-full rounded-xl border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-3 py-2.5 text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-sky-600 dark:focus:border-sky-400 focus:outline-none transition-colors;
   }
 
   .btn-primary {
@@ -33,6 +47,32 @@
 
   .btn-secondary {
     @apply inline-flex items-center justify-center gap-2 rounded-xl border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-slate-100 active:scale-[0.98] hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 transition-all;
+  }
+
+  /* iPhone 動態島 / 瀏海與底部 Home Indicator 安全區域樣式 */
+  .safe-top {
+    padding-top: constant(safe-area-inset-top);
+    padding-top: env(safe-area-inset-top);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  .safe-bottom {
+    padding-bottom: constant(safe-area-inset-bottom);
+    padding-bottom: env(safe-area-inset-bottom);
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+  }
+
+  .modal-backdrop {
+    @apply fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 p-0 sm:p-4 backdrop-blur-sm;
+    padding-top: max(env(safe-area-inset-top), 12px);
+  }
+
+  .modal-sheet {
+    @apply w-full max-w-md rounded-t-3xl sm:rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-5 pt-5 shadow-2xl overflow-y-auto;
+    max-height: calc(100dvh - max(env(safe-area-inset-top), 12px) - 8px);
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
   }
 }
 

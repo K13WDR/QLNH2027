@@ -226,13 +226,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     updateAppBadge(unreadBoardCount);
   }, [unreadBoardCount]);
 
-  // 套用亮／暗模式到 html 根節點
+  // 套用亮／暗模式到 html 根節點，並同步 iOS / Android 狀態列 theme-color
   useEffect(() => {
     const root = document.documentElement;
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (theme === 'dark') {
       root.classList.add('dark');
+      if (metaTheme) metaTheme.setAttribute('content', '#020617');
     } else {
       root.classList.remove('dark');
+      if (metaTheme) metaTheme.setAttribute('content', '#ffffff');
     }
     saveTheme(theme);
   }, [theme]);
