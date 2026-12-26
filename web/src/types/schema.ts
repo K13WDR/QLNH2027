@@ -5,7 +5,8 @@ export type SheetName =
   | '團體裝備'
   | '個人裝備目錄'
   | '個人裝備填寫'
-  | '分帳明細';
+  | '分帳明細'
+  | '留言板';
 
 export type WritableSheetName = Exclude<SheetName, '個人裝備目錄'>;
 
@@ -89,6 +90,17 @@ export interface Expense {
   備註: string;
 }
 
+export type BoardCategory = '公告' | '集合交通' | '裝備討論' | '即時回報' | '一般';
+
+export interface BoardMessage {
+  留言ID: string;
+  時間: string; // ISO 8601 時間字串
+  發布者ID: string;
+  類別: BoardCategory | string;
+  內容: string;
+  置頂: boolean;
+}
+
 export interface AllSheetsData {
   行程資訊: TripInfo[];
   車輛: Vehicle[];
@@ -97,6 +109,7 @@ export interface AllSheetsData {
   個人裝備目錄: PersonalGearCatalogItem[];
   個人裝備填寫: PersonalGearEntry[];
   分帳明細: Expense[];
+  留言板: BoardMessage[];
 }
 
 export type SyncAction = 'upsert' | 'patch' | 'delete';
@@ -118,6 +131,7 @@ export const PRIMARY_KEYS: Record<SheetName, string> = {
   個人裝備目錄: '目錄ID',
   個人裝備填寫: '紀錄ID',
   分帳明細: '帳目ID',
+  留言板: '留言ID',
 };
 
 export const ALL_SHEET_NAMES: SheetName[] = [
@@ -128,6 +142,7 @@ export const ALL_SHEET_NAMES: SheetName[] = [
   '個人裝備目錄',
   '個人裝備填寫',
   '分帳明細',
+  '留言板',
 ];
 
-export type TabKey = 'trip' | 'personal' | 'group' | 'split';
+export type TabKey = 'trip' | 'personal' | 'group' | 'split' | 'board';

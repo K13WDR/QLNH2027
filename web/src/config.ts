@@ -1,8 +1,11 @@
 const STORAGE_GAS_URL_KEY = 'wm_gas_url';
 const STORAGE_PASSCODE_KEY = 'wm_passcode';
 const STORAGE_MY_MEMBER_KEY = 'wm_my_member_id';
+const STORAGE_REMEMBER_IDENTITY_KEY = 'wm_remember_identity';
 const STORAGE_THEME_KEY = 'wm_theme';
 const STORAGE_SETTLED_KEY = 'wm_settled_transfers';
+const STORAGE_READ_MSG_IDS_KEY = 'wm_read_board_ids';
+const STORAGE_NOTIFY_ENABLED_KEY = 'wm_notify_enabled';
 
 export const ENV_GAS_URL: string = (import.meta.env.VITE_GAS_URL || '').trim();
 
@@ -40,17 +43,42 @@ export function savePasscode(code: string): void {
   }
 }
 
-export function getSavedMyMemberId(): string {
+export function getSavedRememberIdentity(): boolean {
   try {
-    return localStorage.getItem(STORAGE_MY_MEMBER_KEY) || '';
+    const raw = localStorage.getItem(STORAGE_REMEMBER_IDENTITY_KEY);
+    return raw === null ? true : raw === 'true';
   } catch {
-    return '';
+    return true;
   }
 }
 
-export function saveMyMemberId(id: string): void {
+export function getSavedMyMemberId(): string {
   try {
-    localStorage.setItem(STORAGE_MY_MEMBER_KEY, id);
+    const fromLocal = localStorage.getItem(STORAGE_MY_MEMBER_KEY);
+    if (fromLocal) return fromLocal;
+    const fromSession = sessionStorage.getItem(STORAGE_MY_MEMBER_KEY);
+    if (fromSession) return fromSession;
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
+export function saveMyMemberId(id: string, remember = true): void {
+  try {
+    localStorage.setItem(STORAGE_REMEMBER_IDENTITY_KEY, String(remember));
+    if (!id) {
+      localStorage.removeItem(STORAGE_MY_MEMBER_KEY);
+      sessionStorage.removeItem(STORAGE_MY_MEMBER_KEY);
+      return;
+    }
+    if (remember) {
+      localStorage.setItem(STORAGE_MY_MEMBER_KEY, id);
+      sessionStorage.removeItem(STORAGE_MY_MEMBER_KEY);
+    } else {
+      sessionStorage.setItem(STORAGE_MY_MEMBER_KEY, id);
+      localStorage.removeItem(STORAGE_MY_MEMBER_KEY);
+    }
   } catch {
     // ignore
   }
@@ -84,6 +112,42 @@ export function getSavedSettledTransfers(): Record<string, boolean> {
 export function saveSettledTransfers(map: Record<string, boolean>): void {
   try {
     localStorage.setItem(STORAGE_SETTLED_KEY, JSON.stringify(map));
+  } catch {
+    // ignore
+  }
+}
+
+export function getSavedReadMessageIds(): string[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_READ_MSG_IDS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveReadMessageIds(ids: string[]): void {
+  try {
+    // 最多保留最近 500 筆已讀 ID，避免 localStorage 無限膨脹
+    const trimmed = Array.from(new Set(ids)).slice(-500);
+    localStorage.setItem(STORAGE_READ_MSG_IDS_KEY, JSON.stringify(trimmed));
+  } catch {
+    // ignore
+  }
+}
+
+export function getSavedNotificationsEnabled(): boolean {
+  try {
+    return localStorage.getItem(STORAGE_NOTIFY_ENABLED_KEY) === 'true';
+  } catch {
+    return false;
+  }
+}
+
+export function saveNotificationsEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(STORAGE_NOTIFY_ENABLED_KEY, String(enabled));
   } catch {
     // ignore
   }

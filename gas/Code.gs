@@ -18,7 +18,7 @@ const SPREADSHEET_ID = '';
 // 預設通關密語（建議改於 Apps Script「專案設定 → 指令碼屬性」新增 PASSCODE 覆蓋此值）
 const DEFAULT_PASSCODE = 'WINTER2027';
 
-// 7 張試算表 Schema 定義（分頁名稱與第 1 列欄位名稱必須完全一致）
+// 8 張試算表 Schema 定義（分頁名稱與第 1 列欄位名稱必須完全一致）
 const SHEET_SCHEMAS = {
   '行程資訊': {
     primaryKey: '行程ID',
@@ -75,6 +75,14 @@ const SHEET_SCHEMAS = {
     numberFields: ['金額'],
     booleanFields: [],
     dateFields: ['日期'],
+  },
+  '留言板': {
+    primaryKey: '留言ID',
+    readonly: false,
+    headers: ['留言ID', '時間', '發布者ID', '類別', '內容', '置頂'],
+    numberFields: [],
+    booleanFields: ['置頂'],
+    dateFields: [],
   },
 };
 

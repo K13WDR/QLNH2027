@@ -221,6 +221,13 @@ export function PersonalGearTab() {
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
   const [leaderCatalogId, setLeaderCatalogId] = useState<string>('');
 
+  // 切換登入身分時，自動將個人裝備清單切至該隊員
+  useEffect(() => {
+    if (myMemberId && members.some((m) => m.人員ID === myMemberId)) {
+      setSelectedMemberId(myMemberId);
+    }
+  }, [myMemberId, members]);
+
   // 若目前選取的隊員不存在（例如剛載入或被刪除），自動對齊首位隊員
   useEffect(() => {
     if (members.length === 0) return;
