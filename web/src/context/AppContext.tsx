@@ -131,6 +131,7 @@ const EMPTY_DATA: AllSheetsData = {
   個人裝備填寫: [],
   分帳明細: [],
   留言板: [],
+  行程記錄: [],
 };
 
 function normalizeAllSheets(raw: Partial<AllSheetsData> | null | undefined): AllSheetsData {
@@ -143,6 +144,7 @@ function normalizeAllSheets(raw: Partial<AllSheetsData> | null | undefined): All
     個人裝備填寫: Array.isArray(raw?.個人裝備填寫) ? raw.個人裝備填寫 : [],
     分帳明細: Array.isArray(raw?.分帳明細) ? raw.分帳明細 : [],
     留言板: Array.isArray(raw?.留言板) ? raw.留言板 : [],
+    行程記錄: Array.isArray(raw?.行程記錄) ? raw.行程記錄 : [],
   };
 }
 

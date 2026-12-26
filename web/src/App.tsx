@@ -8,6 +8,7 @@ import { GroupGearTab } from './components/tabs/GroupGearTab';
 import { MessageBoardTab } from './components/tabs/MessageBoardTab';
 import { PersonalGearTab } from './components/tabs/PersonalGearTab';
 import { SplitBillTab } from './components/tabs/SplitBillTab';
+import { TripLogTab } from './components/tabs/TripLogTab';
 import { TripTab } from './components/tabs/TripTab';
 import { AppProvider, useApp } from './context/AppContext';
 import type { TabKey } from './types/schema';
@@ -89,6 +90,7 @@ function AppShell() {
         {activeTab === 'personal' && <PersonalGearTab />}
         {activeTab === 'group' && <GroupGearTab />}
         {activeTab === 'split' && <SplitBillTab />}
+        {activeTab === 'logs' && <TripLogTab />}
         {activeTab === 'board' && <MessageBoardTab />}
       </main>
 

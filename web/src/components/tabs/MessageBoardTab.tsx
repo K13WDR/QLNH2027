@@ -1,18 +1,22 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Bell,
   BellOff,
   BellRing,
+  ImagePlus,
   Info,
+  Loader2,
   MessageSquareText,
   Pin,
   PinOff,
   RefreshCw,
   Send,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { BoardCategory, BoardMessage } from '../../types/schema';
+import { compressImageForSheet } from '../../utils/imageCompress';
 import { MemberBadge } from '../layout/MemberBadge';
 
 const CATEGORIES: BoardCategory[] = ['公告', '集合交通', '裝備討論', '即時回報', '一般'];
@@ -68,6 +72,13 @@ export function MessageBoardTab() {
   const [pinNew, setPinNew] = useState(false);
   const [showNotifyHelp, setShowNotifyHelp] = useState(false);
 
+  // 圖片附加與燈箱預覽
+  const [imageDataUrl, setImageDataUrl] = useState<string>('');
+  const [imageInfo, setImageInfo] = useState<string>('');
+  const [compressing, setCompressing] = useState(false);
+  const [lightboxImage, setLightboxImage] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
   const sortedMessages = useMemo(() => {
     const filtered =
       filterCat === 'ALL' ? messages : messages.filter((m) => m.類別 === filterCat);
@@ -78,10 +89,34 @@ export function MessageBoardTab() {
     });
   }, [messages, filterCat]);
 
+  async function handlePickImage(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    // 清空 value 讓同一張圖取消後還能再選
+    e.target.value = '';
+    if (!file) return;
+
+    setCompressing(true);
+    try {
+      const result = await compressImageForSheet(file);
+      setImageDataUrl(result.dataUrl);
+      setImageInfo(`${result.width}×${result.height} · 約 ${result.sizeKB}KB（離線可看）`);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : '圖片處理失敗';
+      showToast(msg);
+    } finally {
+      setCompressing(false);
+    }
+  }
+
+  function clearAttachedImage() {
+    setImageDataUrl('');
+    setImageInfo('');
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = content.trim();
-    if (!trimmed) return;
+    if (!trimmed && !imageDataUrl) return;
     if (!myMemberId) {
       openIdentityPicker();
       return;
@@ -92,12 +127,14 @@ export function MessageBoardTab() {
       時間: new Date().toISOString(),
       發布者ID: myMemberId,
       類別: category,
-      內容: trimmed,
+      內容: trimmed || '（分享了一張照片）',
       置頂: pinNew,
+      圖片: imageDataUrl,
     });
 
     setContent('');
     setPinNew(false);
+    clearAttachedImage();
     showToast(isOnline && !isMockMode ? '已發送留言，正在同步給隊友...' : '已發布留言（離線暫存本機）');
 
     if (isOnline && !isMockMode) {
@@ -199,7 +236,7 @@ export function MessageBoardTab() {
         )}
       </section>
 
-      {/* 2. 發布留言表單 */}
+      {/* 2. 發布留言表單（支援文字 + 壓縮圖片張貼） */}
       <section className="editable-surface p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
@@ -258,25 +295,77 @@ export function MessageBoardTab() {
             rows={2}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            placeholder="輸入集合回報、裝備異動、天氣提醒或隊伍公告（離線也能先打字送出）..."
+            placeholder="輸入集合回報、雪況照片說明、裝備異動或隊伍公告（離線也能先發）..."
             className="input-field text-sm resize-none"
           />
 
-          <div className="flex items-center justify-between gap-2">
-            <label className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={pinNew}
-                onChange={(e) => setPinNew(e.target.checked)}
-                className="h-4 w-4 accent-amber-500"
+          {/* 圖片預覽區 */}
+          {imageDataUrl && (
+            <div className="relative rounded-xl border-2 border-sky-300 dark:border-sky-700 bg-slate-50 dark:bg-slate-950 p-2">
+              <img
+                src={imageDataUrl}
+                alt="待發送照片預覽"
+                className="max-h-52 w-full rounded-lg object-contain bg-slate-100 dark:bg-slate-900"
               />
-              <Pin className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
-              <span>置頂此公告</span>
-            </label>
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                <span>{imageInfo}</span>
+                <button
+                  type="button"
+                  onClick={clearAttachedImage}
+                  className="inline-flex items-center gap-1 rounded-lg bg-rose-100 dark:bg-rose-950/60 px-2 py-1 text-rose-700 dark:text-rose-300 font-extrabold"
+                >
+                  <X className="h-3.5 w-3.5" />
+                  移除圖片
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* 隱藏檔案選擇器（手機可選相簿或拍照） */}
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handlePickImage}
+            className="hidden"
+          />
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={compressing}
+                onClick={() => fileInputRef.current?.click()}
+                className="btn-secondary py-2 px-3 text-xs"
+              >
+                {compressing ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    壓縮中...
+                  </>
+                ) : (
+                  <>
+                    <ImagePlus className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                    {imageDataUrl ? '更換圖片' : '張貼圖片'}
+                  </>
+                )}
+              </button>
+
+              <label className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={pinNew}
+                  onChange={(e) => setPinNew(e.target.checked)}
+                  className="h-4 w-4 accent-amber-500"
+                />
+                <Pin className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                <span>置頂</span>
+              </label>
+            </div>
 
             <button
               type="submit"
-              disabled={!content.trim()}
+              disabled={compressing || (!content.trim() && !imageDataUrl)}
               className="btn-primary py-2.5 px-4 text-sm"
             >
               <Send className="h-4 w-4" />
@@ -324,7 +413,7 @@ export function MessageBoardTab() {
           <div className="readonly-surface p-8 text-center space-y-2">
             <MessageSquareText className="mx-auto h-8 w-8 text-slate-400" />
             <p className="text-sm font-bold text-slate-500 dark:text-slate-400">
-              目前還沒有留言，發一則行前提醒給大家吧！
+              目前還沒有留言，發一則行前提醒或照片給大家吧！
             </p>
           </div>
         ) : (
@@ -333,7 +422,7 @@ export function MessageBoardTab() {
             return (
               <article
                 key={msg.留言ID}
-                className={`rounded-2xl border-2 p-3.5 space-y-2 shadow-sm ${
+                className={`rounded-2xl border-2 p-3.5 space-y-2.5 shadow-sm ${
                   msg.置頂
                     ? 'border-amber-400 dark:border-amber-600 bg-amber-50/70 dark:bg-amber-950/25'
                     : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
@@ -393,14 +482,60 @@ export function MessageBoardTab() {
                   </div>
                 </div>
 
-                <p className="whitespace-pre-wrap break-words text-sm font-medium leading-relaxed text-slate-900 dark:text-slate-100">
-                  {msg.內容}
-                </p>
+                {msg.內容 && (
+                  <p className="whitespace-pre-wrap break-words text-sm font-medium leading-relaxed text-slate-900 dark:text-slate-100">
+                    {msg.內容}
+                  </p>
+                )}
+
+                {/* 附加圖片（點擊全螢幕放大） */}
+                {msg.圖片 && (
+                  <button
+                    type="button"
+                    onClick={() => setLightboxImage(msg.圖片!)}
+                    className="block w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 active:opacity-90"
+                  >
+                    <img
+                      src={msg.圖片}
+                      alt="留言附圖"
+                      loading="lazy"
+                      className="max-h-72 w-full object-contain"
+                    />
+                  </button>
+                )}
               </article>
             );
           })
         )}
       </div>
+
+      {/* 全螢幕圖片預覽燈箱（避開 iPhone 動態島） */}
+      {lightboxImage && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/92 p-4 backdrop-blur-sm"
+          style={{
+            paddingTop: 'calc(1rem + env(safe-area-inset-top))',
+            paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))',
+          }}
+          onClick={() => setLightboxImage(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxImage(null)}
+            style={{ top: 'calc(0.75rem + env(safe-area-inset-top))' }}
+            className="fixed right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30"
+            aria-label="關閉圖片預覽"
+          >
+            <X className="h-6 w-6" />
+          </button>
+          <img
+            src={lightboxImage}
+            alt="放大檢視照片"
+            className="max-h-[82dvh] max-w-full rounded-xl object-contain shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          />
+        </div>
+      )}
     </div>
   );
 }

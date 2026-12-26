@@ -6,7 +6,8 @@ export type SheetName =
   | '個人裝備目錄'
   | '個人裝備填寫'
   | '分帳明細'
-  | '留言板';
+  | '留言板'
+  | '行程記錄';
 
 export type WritableSheetName = Exclude<SheetName, '個人裝備目錄'>;
 
@@ -103,6 +104,20 @@ export interface BoardMessage {
   類別: BoardCategory | string;
   內容: string;
   置頂: boolean;
+  圖片?: string; // 壓縮後 Data URL（離線可用）或外部圖片網址
+}
+
+export type TripLogType = '行程記錄' | '參考文章' | '離線地圖';
+
+export interface TripLogItem {
+  記錄ID: string;
+  類型: TripLogType | string;
+  天數或標籤: string;
+  標題: string;
+  內容說明: string;
+  連結網址: string;
+  建立者ID: string;
+  更新時間: string;
 }
 
 export interface AllSheetsData {
@@ -114,6 +129,7 @@ export interface AllSheetsData {
   個人裝備填寫: PersonalGearEntry[];
   分帳明細: Expense[];
   留言板: BoardMessage[];
+  行程記錄: TripLogItem[];
 }
 
 export type SyncAction = 'upsert' | 'patch' | 'delete';
@@ -136,6 +152,7 @@ export const PRIMARY_KEYS: Record<SheetName, string> = {
   個人裝備填寫: '紀錄ID',
   分帳明細: '帳目ID',
   留言板: '留言ID',
+  行程記錄: '記錄ID',
 };
 
 export const ALL_SHEET_NAMES: SheetName[] = [
@@ -147,6 +164,7 @@ export const ALL_SHEET_NAMES: SheetName[] = [
   '個人裝備填寫',
   '分帳明細',
   '留言板',
+  '行程記錄',
 ];
 
-export type TabKey = 'trip' | 'personal' | 'group' | 'split' | 'board';
+export type TabKey = 'trip' | 'personal' | 'group' | 'split' | 'logs' | 'board';
