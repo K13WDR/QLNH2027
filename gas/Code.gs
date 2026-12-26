@@ -1,15 +1,19 @@
 /**
  * 冬季登山裝備與分帳 — Google Apps Script 後端 API
  *
- * 使用方式：
- * 1. 開啟你的 Google 試算表 →「擴充功能」→「Apps Script」
- * 2. 將本檔案完整貼入 Code.gs 並儲存
- * 3. （建議）於「專案設定 → 指令碼屬性」新增 PASSCODE（預設 fallback 為下方 DEFAULT_PASSCODE）
- * 4. （可選）若尚未建立分頁標題列，可手動執行一次 setupMissingSheets()
- * 5. 點選「部署」→「新增部署」→ 類型選「網頁應用程式」：
- *    - 執行身分：我
- *    - 誰可以存取：任何人
- * 6. 複製產生的網頁應用程式 URL，貼入前端環境變數 VITE_GAS_URL 或 App 設定頁中。
+ * 支援功能：
+ * - 9 張試算表分頁讀寫（依第 1 列標題動態對應，不寫死欄號）
+ * - 列級／欄位級 Patch 更新 + LockService 並發防搶鎖（絕不整表覆蓋）
+ * - 輕量變更檢查（GET ?passcode=...&checkOnly=1，大幅省山區行動流量與電量）
+ * - 選用外部推播 Webhook（ntfy.sh / Telegram Bot / LINE Messaging API），關 App 鎖屏也能收到新留言通知
+ *
+ * 指令碼屬性（專案設定 → 指令碼屬性）可選參數：
+ * - PASSCODE                    : 隊伍通關密語（預設 fallback 為下方 DEFAULT_PASSCODE）
+ * - NTFY_TOPIC                  : ntfy.sh 主題名稱（免費，手機裝 ntfy App 訂閱即收推播）
+ * - TELEGRAM_BOT_TOKEN          : Telegram Bot Token（需搭配 TELEGRAM_CHAT_ID）
+ * - TELEGRAM_CHAT_ID            : Telegram 群組或個人 Chat ID
+ * - LINE_CHANNEL_ACCESS_TOKEN   : LINE Messaging API Channel Access Token（需搭配 LINE_TO_ID）
+ * - LINE_TO_ID                  : LINE 群組 ID 或 User ID
  */
 
 // 若將此腳本獨立建立（非綁定於試算表），請填入試算表 ID；綁定於試算表時留空即可
@@ -39,11 +43,15 @@ const SHEET_SCHEMAS = {
   '人員': {
     primaryKey: '人員ID',
     readonly: false,
-    headers: ['人員ID', '姓名', '出發地', '搭乘車輛ID', '角色備註', '手機', '身分證字號', '緊急聯絡人', '緊急聯絡人關係', '緊急連絡人手機'],
+    headers: [
+      '人員ID', '姓名', '出發地', '搭乘車輛ID', '角色備註',
+      '手機', '身分證字號', '緊急聯絡人', '緊急聯絡人關係', '緊急連絡人手機',
+      '銀行代碼', '匯款帳號',
+    ],
     numberFields: [],
     booleanFields: [],
     dateFields: [],
-    textFields: ['手機', '身分證字號', '緊急連絡人手機'],
+    textFields: ['手機', '身分證字號', '緊急連絡人手機', '銀行代碼', '匯款帳號'],
     headerAliases: {
       '緊急連絡人手機': ['緊急聯絡人手機'],
     },
@@ -51,8 +59,8 @@ const SHEET_SCHEMAS = {
   '團體裝備': {
     primaryKey: '公裝ID',
     readonly: false,
-    headers: ['公裝ID', '分類', '裝備項目', '雪季必備', '需求數量', '規格備註', '裝備負責人ID', '攜帶車輛ID', '攜帶狀態', '已帶出', '已帶回'],
-    numberFields: ['需求數量'],
+    headers: ['公裝ID', '分類', '裝備項目', '雪季必備', '需求數量', '規格備註', '裝備負責人ID', '攜帶車輛ID', '攜帶狀態', '已帶出', '已帶回', '單件重量g'],
+    numberFields: ['需求數量', '單件重量g'],
     booleanFields: ['雪季必備', '已帶出', '已帶回'],
     dateFields: [],
   },
@@ -67,15 +75,15 @@ const SHEET_SCHEMAS = {
   '個人裝備填寫': {
     primaryKey: '紀錄ID',
     readonly: false,
-    headers: ['紀錄ID', '人員ID', '目錄ID', '主裝備', '備用裝備', '已打包確認', '備註'],
-    numberFields: [],
+    headers: ['紀錄ID', '人員ID', '目錄ID', '主裝備', '備用裝備', '已打包確認', '備註', '重量g'],
+    numberFields: ['重量g'],
     booleanFields: ['已打包確認'],
     dateFields: [],
   },
   '分帳明細': {
     primaryKey: '帳目ID',
     readonly: false,
-    headers: ['帳目ID', '日期', '代付者ID', '項目名稱', '費用類別', '金額', '分攤方式', '指定分攤人員ID清單', '備註'],
+    headers: ['帳目ID', '日期', '代付者ID', '項目名稱', '費用類別', '金額', '分攤方式', '指定分攤人員ID清單', '備註', '收據照片'],
     numberFields: ['金額'],
     booleanFields: [],
     dateFields: ['日期'],
@@ -115,6 +123,22 @@ function verifyPasscode_(inputPasscode) {
   return String(inputPasscode || '').trim() === expected;
 }
 
+function getLastUpdated_() {
+  var props = PropertiesService.getScriptProperties();
+  var val = props.getProperty('LAST_UPDATED');
+  if (!val) {
+    val = new Date().toISOString();
+    props.setProperty('LAST_UPDATED', val);
+  }
+  return val;
+}
+
+function bumpLastUpdated_() {
+  var now = new Date().toISOString();
+  PropertiesService.getScriptProperties().setProperty('LAST_UPDATED', now);
+  return now;
+}
+
 function jsonResponse_(obj) {
   return ContentService
     .createTextOutput(JSON.stringify(obj))
@@ -142,8 +166,21 @@ function setupMissingSheets() {
 }
 
 /**
- * GET: 讀取完整 7 張表資料
- * 範例：GET <WEB_APP_URL>?passcode=WINTER2027
+ * 測試外部推播 Webhook（請先於「專案設定 → 指令碼屬性」填入 NTFY_TOPIC / TELEGRAM / LINE 其中之一）
+ * 首次手動執行此函式也會觸發 Google 授權外部連線權限。
+ */
+function testPushWebhook() {
+  var sent = dispatchExternalPush_(
+    '🏔️ 冬季登山推播測試',
+    '恭喜！外部即時推播串接成功，之後隊友在留言板發布新訊息，就算關掉手機 App 也能秒收通知。'
+  );
+  Logger.log('外部推播測試結果：' + JSON.stringify(sent));
+}
+
+/**
+ * GET: 讀取完整 9 張表資料，或 checkOnly=1 輕量檢查變更時間戳
+ * - 完整讀取：GET <WEB_APP_URL>?passcode=WINTER2027
+ * - 輕量檢查：GET <WEB_APP_URL>?passcode=WINTER2027&checkOnly=1
  */
 function doGet(e) {
   try {
@@ -156,10 +193,21 @@ function doGet(e) {
       });
     }
 
+    var lastUpdated = getLastUpdated_();
+    if (String(params.checkOnly || '') === '1') {
+      return jsonResponse_({
+        ok: true,
+        checkOnly: true,
+        lastUpdated: lastUpdated,
+        serverTime: new Date().toISOString(),
+      });
+    }
+
     var ss = getSpreadsheet_();
     var data = readAllSheets_(ss);
     return jsonResponse_({
       ok: true,
+      lastUpdated: lastUpdated,
       serverTime: new Date().toISOString(),
       data: data,
     });
@@ -175,21 +223,6 @@ function doGet(e) {
 /**
  * POST: 接收前端離線佇列的列級／欄位級異動（絕不整表覆蓋）
  * 前端務必以 Content-Type: text/plain;charset=utf-8 傳送 JSON 字串避免 CORS preflight
- *
- * Payload 格式：
- * {
- *   "passcode": "WINTER2027",
- *   "includeSnapshot": true,
- *   "operations": [
- *     {
- *       "opId": "op_123",
- *       "sheet": "團體裝備",
- *       "op": "patch",        // "patch" | "upsert" | "delete"
- *       "keyValue": "G01",
- *       "data": { "已帶出": true }
- *     }
- *   ]
- * }
  */
 function doPost(e) {
   var lock = LockService.getScriptLock();
@@ -220,23 +253,49 @@ function doPost(e) {
     var ss = getSpreadsheet_();
     var operations = Array.isArray(payload.operations) ? payload.operations : [];
     var results = [];
+    var newBoardNotifications = [];
 
     for (var i = 0; i < operations.length; i++) {
       var op = operations[i];
       var res = applyOperation_(ss, op);
       results.push(res);
+
+      // 記錄新插入的留言板訊息，稍後釋放鎖前（或後）發送外部推播
+      if (res.ok && res.action === 'inserted' && op.sheet === '留言板' && op.data) {
+        newBoardNotifications.push(op.data);
+      }
     }
 
     SpreadsheetApp.flush();
+    var lastUpdated = operations.length > 0 ? bumpLastUpdated_() : getLastUpdated_();
+
+    var snapshot = null;
+    if (payload.includeSnapshot !== false) {
+      snapshot = readAllSheets_(ss);
+    }
+
+    // 盡早釋放鎖再執行外部 Webhook，不阻塞其他隊友寫入
+    lock.releaseLock();
+    lockAcquired = false;
+
+    if (newBoardNotifications.length > 0) {
+      try {
+        notifyNewBoardMessages_(newBoardNotifications, snapshot ? snapshot['人員'] : []);
+      } catch (pushErr) {
+        // 外部推播失敗絕不影響主流程回傳成功
+        Logger.log('External push skipped/failed: ' + String(pushErr));
+      }
+    }
 
     var response = {
       ok: true,
+      lastUpdated: lastUpdated,
       serverTime: new Date().toISOString(),
       results: results,
     };
 
-    if (payload.includeSnapshot !== false) {
-      response.data = readAllSheets_(ss);
+    if (snapshot !== null) {
+      response.data = snapshot;
     }
 
     return jsonResponse_(response);
@@ -254,7 +313,89 @@ function doPost(e) {
 }
 
 /**
- * 讀取全部 7 張表
+ * 將新留言轉發至已設定的外部推播通道（ntfy / Telegram / LINE）
+ */
+function notifyNewBoardMessages_(newMessages, members) {
+  var memberNameMap = {};
+  if (Array.isArray(members)) {
+    for (var i = 0; i < members.length; i++) {
+      memberNameMap[members[i]['人員ID']] = members[i]['姓名'];
+    }
+  }
+
+  for (var j = 0; j < newMessages.length; j++) {
+    var msg = newMessages[j];
+    var author = memberNameMap[msg['發布者ID']] || msg['發布者ID'] || '隊友';
+    var cat = msg['類別'] || '留言';
+    var body = String(msg['內容'] || '').trim();
+    if (!body && msg['圖片']) body = '（張貼了一張照片）';
+    if (body.length > 140) body = body.slice(0, 140) + '…';
+
+    var title = '🏔️ [' + cat + '] ' + author;
+    dispatchExternalPush_(title, body);
+  }
+}
+
+function dispatchExternalPush_(title, body) {
+  var props = PropertiesService.getScriptProperties();
+  var sent = [];
+
+  // 1. ntfy.sh（免費免註冊，手機裝 ntfy App 訂閱專屬主題即收鎖屏推播）
+  var ntfyTopic = (props.getProperty('NTFY_TOPIC') || '').trim();
+  if (ntfyTopic) {
+    UrlFetchApp.fetch('https://ntfy.sh/' + encodeURIComponent(ntfyTopic), {
+      method: 'post',
+      contentType: 'text/plain; charset=utf-8',
+      headers: {
+        'Title': title,
+        'Priority': 'high',
+      },
+      payload: body,
+      muteHttpExceptions: true,
+    });
+    sent.push('ntfy');
+  }
+
+  // 2. Telegram Bot
+  var tgToken = (props.getProperty('TELEGRAM_BOT_TOKEN') || '').trim();
+  var tgChatId = (props.getProperty('TELEGRAM_CHAT_ID') || '').trim();
+  if (tgToken && tgChatId) {
+    UrlFetchApp.fetch('https://api.telegram.org/bot' + tgToken + '/sendMessage', {
+      method: 'post',
+      contentType: 'application/json',
+      payload: JSON.stringify({
+        chat_id: tgChatId,
+        text: title + '\n' + body,
+      }),
+      muteHttpExceptions: true,
+    });
+    sent.push('telegram');
+  }
+
+  // 3. LINE Messaging API Push
+  var lineToken = (props.getProperty('LINE_CHANNEL_ACCESS_TOKEN') || '').trim();
+  var lineToId = (props.getProperty('LINE_TO_ID') || '').trim();
+  if (lineToken && lineToId) {
+    UrlFetchApp.fetch('https://api.line.me/v2/bot/message/push', {
+      method: 'post',
+      contentType: 'application/json',
+      headers: {
+        'Authorization': 'Bearer ' + lineToken,
+      },
+      payload: JSON.stringify({
+        to: lineToId,
+        messages: [{ type: 'text', text: title + '\n' + body }],
+      }),
+      muteHttpExceptions: true,
+    });
+    sent.push('line');
+  }
+
+  return sent;
+}
+
+/**
+ * 讀取全部 9 張表
  */
 function readAllSheets_(ss) {
   var result = {};

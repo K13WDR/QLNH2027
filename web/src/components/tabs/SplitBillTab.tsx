@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -6,7 +6,11 @@ import {
   Car,
   Check,
   CheckCircle2,
+  Copy,
   Edit3,
+  ImagePlus,
+  Landmark,
+  Loader2,
   Plus,
   Receipt,
   Trash2,
@@ -16,6 +20,9 @@ import {
 import { getCarPalette } from '../../constants/colors';
 import { useApp } from '../../context/AppContext';
 import type { Expense, SplitMethod } from '../../types/schema';
+import { buildLineTransferSummary } from '../../utils/exportHelpers';
+import { generateUniqueId } from '../../utils/id';
+import { compressImageForSheet } from '../../utils/imageCompress';
 import {
   calculateSettlement,
   formatSplitMemberIds,
@@ -24,15 +31,6 @@ import {
 import { MemberBadge } from '../layout/MemberBadge';
 
 const EXPENSE_CATEGORIES = ['伙食', '保險', '住宿', '公裝耗材', '交通接駁', '慶功宴', '入園雜支', '其他'];
-
-function nextExpenseId(existing: Expense[]): string {
-  let maxNum = 0;
-  for (const e of existing) {
-    const m = e.帳目ID.match(/(\d+)$/);
-    if (m) maxNum = Math.max(maxNum, Number(m[1]));
-  }
-  return `E${String(maxNum + 1).padStart(2, '0')}`;
-}
 
 export function SplitBillTab() {
   const {
@@ -54,9 +52,13 @@ export function SplitBillTab() {
     [members, vehicles, expenses],
   );
 
-  // 新增／編輯花費彈窗
+  // 新增／編輯花費彈窗與收據照片
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [compressingReceipt, setCompressingReceipt] = useState(false);
+  const [lightboxReceipt, setLightboxReceipt] = useState<string | null>(null);
+  const receiptInputRef = useRef<HTMLInputElement | null>(null);
+
   const [draft, setDraft] = useState<{
     日期: string;
     代付者ID: string;
@@ -66,6 +68,7 @@ export function SplitBillTab() {
     分攤方式: SplitMethod;
     selectedParticipantIds: string[];
     備註: string;
+    收據照片: string;
   }>({
     日期: new Date().toISOString().slice(0, 10),
     代付者ID: '',
@@ -75,6 +78,7 @@ export function SplitBillTab() {
     分攤方式: '全體均分',
     selectedParticipantIds: [],
     備註: '',
+    收據照片: '',
   });
 
   function openNewExpense() {
@@ -88,6 +92,7 @@ export function SplitBillTab() {
       分攤方式: '全體均分',
       selectedParticipantIds: members.map((m) => m.人員ID),
       備註: '',
+      收據照片: '',
     });
     setModalOpen(true);
   }
@@ -107,8 +112,49 @@ export function SplitBillTab() {
       分攤方式: exp.分攤方式 === '指定分攤' ? '指定分攤' : '全體均分',
       selectedParticipantIds: parsedIds,
       備註: exp.備註,
+      收據照片: exp.收據照片 || '',
     });
     setModalOpen(true);
+  }
+
+  async function handlePickReceipt(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setCompressingReceipt(true);
+    try {
+      const res = await compressImageForSheet(file);
+      setDraft((prev) => ({ ...prev, 收據照片: res.dataUrl }));
+      showToast(`已壓縮收據照片（約 ${res.sizeKB}KB）`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '收據照片處理失敗');
+    } finally {
+      setCompressingReceipt(false);
+    }
+  }
+
+  async function copyLineTransfers() {
+    const text = buildLineTransferSummary(
+      settlement,
+      members,
+      vehicles,
+      data.行程資訊[0]?.行程名稱,
+    );
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('已複製 LINE 轉帳總表（含收款帳號）！');
+    } catch {
+      showToast('瀏覽器不支援自動複製');
+    }
+  }
+
+  async function copyAccount(accountText: string, ownerName: string) {
+    try {
+      await navigator.clipboard.writeText(accountText);
+      showToast(`已複製 ${ownerName} 的匯款帳號`);
+    } catch {
+      showToast('無法自動複製帳號');
+    }
   }
 
   function toggleParticipant(memberId: string) {
@@ -133,7 +179,7 @@ export function SplitBillTab() {
       return;
     }
 
-    const id = editingId || nextExpenseId(expenses);
+    const id = editingId || generateUniqueId('E', myMemberId);
     const splitListStr =
       draft.分攤方式 === '指定分攤'
         ? formatSplitMemberIds(draft.selectedParticipantIds)
@@ -148,6 +194,7 @@ export function SplitBillTab() {
       分攤方式: draft.分攤方式,
       指定分攤人員ID清單: splitListStr,
       備註: draft.備註.trim(),
+      收據照片: draft.收據照片,
     });
 
     setModalOpen(false);
@@ -232,9 +279,20 @@ export function SplitBillTab() {
               </div>
             </div>
           </div>
-          <span className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-extrabold">
-            {completedTransferCount} / {settlement.transfers.length} 筆完成
-          </span>
+          <div className="flex items-center gap-2">
+            <span className="rounded-full bg-white/15 px-2.5 py-1 text-xs font-extrabold">
+              {completedTransferCount} / {settlement.transfers.length}
+            </span>
+            <button
+              type="button"
+              onClick={() => void copyLineTransfers()}
+              className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 px-2.5 py-1.5 text-xs font-extrabold text-slate-950 active:scale-95"
+              title="複製成 LINE 群組轉帳清單"
+            >
+              <Copy className="h-3.5 w-3.5" />
+              複製總表
+            </button>
+          </div>
         </div>
 
         <div className="p-3.5 space-y-2.5">
@@ -245,62 +303,89 @@ export function SplitBillTab() {
           ) : (
             settlement.transfers.map((t) => {
               const isSettled = Boolean(settledTransfers[t.id]);
+              const receiver = members.find((m) => m.人員ID === t.toMemberId);
+              const hasBank = Boolean(receiver?.銀行代碼 || receiver?.匯款帳號);
               return (
                 <div
                   key={t.id}
-                  className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border-2 p-3 transition-all ${
+                  className={`rounded-2xl border-2 p-3 space-y-2 transition-all ${
                     isSettled
                       ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50/60 dark:bg-emerald-950/30 opacity-75'
                       : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
                   }`}
                 >
-                  <div className="flex flex-wrap items-center gap-2 min-w-0">
-                    <MemberBadge
-                      memberId={t.fromMemberId}
-                      members={members}
-                      vehicles={vehicles}
-                      size="md"
-                    />
-                    <ArrowRight className="h-4 w-4 text-slate-400 shrink-0" />
-                    <MemberBadge
-                      memberId={t.toMemberId}
-                      members={members}
-                      vehicles={vehicles}
-                      size="md"
-                    />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2 min-w-0">
+                      <MemberBadge
+                        memberId={t.fromMemberId}
+                        members={members}
+                        vehicles={vehicles}
+                        size="md"
+                      />
+                      <ArrowRight className="h-4 w-4 text-slate-400 shrink-0" />
+                      <MemberBadge
+                        memberId={t.toMemberId}
+                        members={members}
+                        vehicles={vehicles}
+                        size="md"
+                      />
+                    </div>
+
+                    <div className="flex items-center gap-2.5 ml-auto">
+                      <span
+                        className={`text-lg font-black tabular-nums ${
+                          isSettled
+                            ? 'line-through text-slate-400 dark:text-slate-500'
+                            : 'text-slate-900 dark:text-white'
+                        }`}
+                      >
+                        ${t.amount.toLocaleString()}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={() => toggleSettledTransfer(t.id)}
+                        aria-pressed={isSettled}
+                        className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold transition-all active:scale-95 ${
+                          isSettled
+                            ? 'border-emerald-600 bg-emerald-600 text-white dark:border-emerald-400 dark:bg-emerald-500 dark:text-slate-950'
+                            : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        {isSettled ? (
+                          <>
+                            <Check className="h-3.5 w-3.5 stroke-[3]" />
+                            已轉帳
+                          </>
+                        ) : (
+                          '標記已轉'
+                        )}
+                      </button>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2.5 ml-auto">
-                    <span
-                      className={`text-lg font-black tabular-nums ${
-                        isSettled
-                          ? 'line-through text-slate-400 dark:text-slate-500'
-                          : 'text-slate-900 dark:text-white'
-                      }`}
-                    >
-                      ${t.amount.toLocaleString()}
-                    </span>
-
-                    <button
-                      type="button"
-                      onClick={() => toggleSettledTransfer(t.id)}
-                      aria-pressed={isSettled}
-                      className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold transition-all active:scale-95 ${
-                        isSettled
-                          ? 'border-emerald-600 bg-emerald-600 text-white dark:border-emerald-400 dark:bg-emerald-500 dark:text-slate-950'
-                          : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
-                      }`}
-                    >
-                      {isSettled ? (
-                        <>
-                          <Check className="h-3.5 w-3.5 stroke-[3]" />
-                          已轉帳
-                        </>
-                      ) : (
-                        '標記已轉'
+                  {/* 收款人匯款帳號（一鍵複製） */}
+                  {hasBank && receiver && (
+                    <div className="flex items-center justify-between gap-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 px-2.5 py-1.5 text-xs">
+                      <span className="inline-flex items-center gap-1.5 font-mono font-bold text-slate-700 dark:text-slate-200 truncate">
+                        <Landmark className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                        {receiver.銀行代碼 ? `(${receiver.銀行代碼}) ` : ''}
+                        {receiver.匯款帳號}
+                      </span>
+                      {receiver.匯款帳號 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void copyAccount(receiver.匯款帳號!, receiver.姓名)
+                          }
+                          className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 px-2 py-1 text-[11px] font-extrabold text-sky-700 dark:text-sky-300 active:scale-95"
+                        >
+                          <Copy className="h-3 w-3" />
+                          複製帳號
+                        </button>
                       )}
-                    </button>
-                  </div>
+                    </div>
+                  )}
                 </div>
               );
             })
@@ -541,6 +626,21 @@ export function SplitBillTab() {
                       備註：{exp.備註}
                     </div>
                   )}
+
+                  {exp.收據照片 && (
+                    <button
+                      type="button"
+                      onClick={() => setLightboxReceipt(exp.收據照片!)}
+                      className="inline-flex items-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 p-1.5 pr-3 text-xs font-bold text-sky-700 dark:text-sky-300 active:scale-95"
+                    >
+                      <img
+                        src={exp.收據照片}
+                        alt="收據縮圖"
+                        className="h-10 w-10 rounded-lg object-cover"
+                      />
+                      <span>檢視收據照片</span>
+                    </button>
+                  )}
                 </article>
               );
             })
@@ -742,8 +842,63 @@ export function SplitBillTab() {
                 />
               </div>
 
+              {/* 收據照片上傳（選填，自動壓縮存表） */}
+              <div className="space-y-2">
+                <input
+                  ref={receiptInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePickReceipt}
+                  className="hidden"
+                />
+                {draft.收據照片 ? (
+                  <div className="rounded-xl border-2 border-sky-300 dark:border-sky-700 bg-slate-50 dark:bg-slate-950 p-2 space-y-1.5">
+                    <img
+                      src={draft.收據照片}
+                      alt="收據預覽"
+                      className="max-h-40 w-full rounded-lg object-contain"
+                    />
+                    <div className="flex justify-between">
+                      <button
+                        type="button"
+                        onClick={() => receiptInputRef.current?.click()}
+                        className="text-xs font-bold text-sky-600 dark:text-sky-400"
+                      >
+                        更換收據照片
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDraft({ ...draft, 收據照片: '' })}
+                        className="text-xs font-bold text-rose-600 dark:text-rose-400"
+                      >
+                        移除照片
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    disabled={compressingReceipt}
+                    onClick={() => receiptInputRef.current?.click()}
+                    className="btn-secondary w-full py-2 text-xs"
+                  >
+                    {compressingReceipt ? (
+                      <>
+                        <Loader2 className="h-4 w-4 animate-spin" />
+                        壓縮收據中...
+                      </>
+                    ) : (
+                      <>
+                        <ImagePlus className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                        附加收據／發票照片（選填，離線可看）
+                      </>
+                    )}
+                  </button>
+                )}
+              </div>
+
               <div className="flex gap-2 pt-2">
-                <button type="submit" className="btn-primary flex-1">
+                <button type="submit" disabled={compressingReceipt} className="btn-primary flex-1">
                   儲存花費
                 </button>
                 <button
@@ -756,6 +911,34 @@ export function SplitBillTab() {
               </div>
             </form>
           </div>
+        </div>
+      )}
+
+      {/* 收據全螢幕預覽燈箱 */}
+      {lightboxReceipt && (
+        <div
+          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/92 p-4 backdrop-blur-sm"
+          style={{
+            paddingTop: 'calc(1rem + env(safe-area-inset-top))',
+            paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))',
+          }}
+          onClick={() => setLightboxReceipt(null)}
+        >
+          <button
+            type="button"
+            onClick={() => setLightboxReceipt(null)}
+            style={{ top: 'calc(0.75rem + env(safe-area-inset-top))' }}
+            className="fixed right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/20 text-white"
+            aria-label="關閉收據預覽"
+          >
+            <X className="h-6 w-6" />
+          </button>
+          <img
+            src={lightboxReceipt}
+            alt="收據放大預覽"
+            className="max-h-[82dvh] max-w-full rounded-xl object-contain"
+            onClick={(e) => e.stopPropagation()}
+          />
         </div>
       )}
     </div>

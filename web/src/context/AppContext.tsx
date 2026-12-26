@@ -8,6 +8,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  clearSensitiveLocalStorage,
   getSavedGasUrl,
   getSavedMyMemberId,
   getSavedNotificationsEnabled,
@@ -16,6 +17,7 @@ import {
   getSavedRememberIdentity,
   getSavedSettledTransfers,
   getSavedTheme,
+  getSavedTripProfiles,
   saveGasUrl,
   saveMyMemberId,
   saveNotificationsEnabled,
@@ -23,6 +25,8 @@ import {
   saveReadMessageIds,
   saveSettledTransfers,
   saveTheme,
+  saveTripProfiles,
+  type TripProfile,
 } from '../config';
 import { createMockData } from '../constants/mockData';
 import {
@@ -35,7 +39,12 @@ import {
   saveSingleSheetToIDB,
   setMeta,
 } from '../db/idb';
-import { fetchAllSheetsFromGas, GasApiError, pushOperationsToGas } from '../services/api';
+import {
+  checkGasLastUpdated,
+  fetchAllSheetsFromGas,
+  GasApiError,
+  pushOperationsToGas,
+} from '../services/api';
 import {
   applyOperationLocally,
   generateOpId,
@@ -86,6 +95,9 @@ interface AppContextValue {
   settledTransfers: Record<string, boolean>;
   toastMessage: string | null;
 
+  // 多行程書籤
+  tripProfiles: TripProfile[];
+
   // 留言板與通知
   unreadBoardCount: number;
   notificationStatus: NotificationSupportStatus;
@@ -102,11 +114,14 @@ interface AppContextValue {
   syncNow: (
     overrideUrl?: string,
     overridePasscode?: string,
-    options?: { silent?: boolean },
+    options?: { silent?: boolean; checkFirst?: boolean },
   ) => Promise<boolean>;
-  configureBackend: (url: string, code: string) => Promise<boolean>;
+  configureBackend: (url: string, code: string, profileName?: string) => Promise<boolean>;
+  switchTripProfile: (profile: TripProfile) => Promise<boolean>;
+  removeTripProfile: (profileId: string) => void;
   switchToMockMode: () => Promise<void>;
   resetMockData: () => Promise<void>;
+  logoutAndClearAllLocalData: (clearProfiles?: boolean) => Promise<void>;
   setMyMemberId: (memberId: string, remember?: boolean) => void;
   dismissIdentityPrompt: () => void;
   openIdentityPicker: () => void;
@@ -164,6 +179,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [identityDismissed, setIdentityDismissed] = useState<boolean>(false);
   const [forceIdentityOpen, setForceIdentityOpen] = useState<boolean>(false);
 
+  const [tripProfiles, setTripProfiles] = useState<TripProfile[]>(() => getSavedTripProfiles());
   const [syncQueue, setSyncQueue] = useState<SyncOperation[]>([]);
   const [syncState, setSyncState] = useState<SyncState>('idle');
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -194,6 +210,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const notificationsEnabledRef = useRef(notificationsEnabled);
   notificationsEnabledRef.current = notificationsEnabled;
   const knownMessageIdsRef = useRef<Set<string> | null>(null);
+  const remoteLastUpdatedRef = useRef<string>('');
   const syncingRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
 
@@ -223,7 +240,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     ).length;
   }, [data.留言板, readSet, myMemberId]);
 
-  // 同步更新 PWA 主畫面圖示未讀紅點數字
   useEffect(() => {
     updateAppBadge(unreadBoardCount);
   }, [unreadBoardCount]);
@@ -341,11 +357,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, [enableNotifications, showToast]);
 
-  // 偵測新進留言並觸發手機系統通知 + App 內橫幅
   const handleNewMessagesCheck = useCallback((nextData: AllSheetsData) => {
     const incomingMsgs: BoardMessage[] = nextData.留言板 || [];
 
-    // 首次建立已知清單，避免首次打開 App 對歷史舊留言狂跳通知
     if (knownMessageIdsRef.current === null) {
       knownMessageIdsRef.current = new Set(incomingMsgs.map((m) => m.留言ID));
       return;
@@ -356,14 +370,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       (m) => !known.has(m.留言ID) && m.發布者ID !== myMemberIdRef.current,
     );
 
-    // 更新已知清單
     for (const m of incomingMsgs) {
       known.add(m.留言ID);
     }
 
     if (brandNewFromOthers.length === 0) return;
 
-    // 取最新一則作為通知摘要
     const sortedNew = [...brandNewFromOthers].sort((a, b) =>
       String(b.時間 || '').localeCompare(String(a.時間 || '')),
     );
@@ -391,19 +403,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   /**
-   * 與 GAS 雙向同步（先依序送出 syncQueue，再拉回最新試算表並重播同步期間新增的佇列）
+   * 與 GAS 雙向同步：
+   * - 背景輪詢時可帶 `checkFirst: true`，先打不到 100 bytes 的 `?checkOnly=1`，
+   *   若遠端 `lastUpdated` 未變且本機無待同步佇列，直接跳過全表下載省流量省電！
    */
   const syncNow = useCallback(
     async (
       overrideUrl?: string,
       overridePasscode?: string,
-      options?: { silent?: boolean },
+      options?: { silent?: boolean; checkFirst?: boolean },
     ): Promise<boolean> => {
       const silent = Boolean(options?.silent);
+      const checkFirst = Boolean(options?.checkFirst);
       const targetUrl = (overrideUrl !== undefined ? overrideUrl : gasUrl).trim();
       const targetPasscode = (overridePasscode !== undefined ? overridePasscode : passcode).trim();
 
-      // Mock 模式：直接模擬上線送出並清空佇列
+      // Mock 模式
       if (!targetUrl) {
         if (silent) return true;
         if (!navigator.onLine) {
@@ -445,12 +460,24 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const snapshotQueue = [...queueRef.current];
+
+        // 輕量輪詢檢查：無本地待送異動且已記錄版本戳時，先檢查 ?checkOnly=1
+        if (checkFirst && snapshotQueue.length === 0 && remoteLastUpdatedRef.current) {
+          const check = await checkGasLastUpdated(targetUrl, targetPasscode);
+          if (check.lastUpdated && check.lastUpdated === remoteLastUpdatedRef.current) {
+            setLastSyncedAt(check.serverTime);
+            return true;
+          }
+        }
+
         let remoteData: AllSheetsData | null = null;
         let serverTime = new Date().toISOString();
+        let nextLastUpdated = remoteLastUpdatedRef.current;
 
         if (snapshotQueue.length > 0) {
           const postRes = await pushOperationsToGas(targetUrl, targetPasscode, snapshotQueue, true);
           serverTime = postRes.serverTime || serverTime;
+          if (postRes.lastUpdated) nextLastUpdated = postRes.lastUpdated;
           if (postRes.data) {
             remoteData = normalizeAllSheets(postRes.data);
           }
@@ -466,12 +493,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
           const getRes = await fetchAllSheetsFromGas(targetUrl, targetPasscode);
           remoteData = normalizeAllSheets(getRes.data);
           serverTime = getRes.serverTime;
+          if (getRes.lastUpdated) nextLastUpdated = getRes.lastUpdated;
         }
 
         const merged = normalizeAllSheets(replayQueueOnSnapshot(remoteData, queueRef.current));
         handleNewMessagesCheck(merged);
         setData(merged);
         await saveAllSheetsToIDB(merged);
+
+        remoteLastUpdatedRef.current = nextLastUpdated;
+        await setMeta('remoteLastUpdated', nextLastUpdated);
         setLastSyncedAt(serverTime);
         await setMeta('lastSyncedAt', serverTime);
         setNeedsPasscode(false);
@@ -499,16 +530,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [gasUrl, passcode, showToast, handleNewMessagesCheck],
   );
 
-  // 初始化載入 IndexedDB（離線優先：立即顯示本機快取，再背景同步）
+  // 初始化載入 IndexedDB
   useEffect(() => {
     let cancelled = false;
 
     async function boot() {
       try {
-        const [cachedData, cachedQueue, cachedSyncAt] = await Promise.all([
+        const [cachedData, cachedQueue, cachedSyncAt, cachedRemoteUpdated] = await Promise.all([
           loadAllSheetsFromIDB(),
           loadSyncQueue(),
           getMeta<string>('lastSyncedAt'),
+          getMeta<string>('remoteLastUpdated'),
         ]);
 
         if (cancelled) return;
@@ -516,6 +548,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setSyncQueue(cachedQueue);
         queueRef.current = cachedQueue;
         if (cachedSyncAt) setLastSyncedAt(cachedSyncAt);
+        if (cachedRemoteUpdated) remoteLastUpdatedRef.current = cachedRemoteUpdated;
 
         const initialUrl = getSavedGasUrl();
         const initialPass = getSavedPasscode();
@@ -565,7 +598,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // 監聽連線事件 + 切換回分頁時靜默同步（讓手機即時抓到新留言並跳通知）
+  // 監聽連線事件 + 切回畫面時採輕量 checkFirst 同步
   useEffect(() => {
     const handleOnline = () => {
       setIsOnline(true);
@@ -580,7 +613,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
     const handleVisibility = () => {
       if (document.visibilityState === 'visible' && navigator.onLine && gasUrl && passcode) {
-        void syncNow(undefined, undefined, { silent: true });
+        void syncNow(undefined, undefined, { silent: true, checkFirst: true });
       }
     };
 
@@ -594,18 +627,17 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, [gasUrl, passcode, syncNow, showToast]);
 
-  // 背景定時靜默輪詢（每 45 秒檢查一次最新留言與裝備同步）
+  // 45 秒輕量輪詢（優先打 ?checkOnly=1，有異動才拉全表）
   useEffect(() => {
     if (!gasUrl || !passcode) return;
     const timer = window.setInterval(() => {
       if (navigator.onLine && document.visibilityState === 'visible' && !syncingRef.current) {
-        void syncNow(undefined, undefined, { silent: true });
+        void syncNow(undefined, undefined, { silent: true, checkFirst: true });
       }
     }, 45000);
     return () => window.clearInterval(timer);
   }, [gasUrl, passcode, syncNow]);
 
-  // 離線優先寫入核心：Optimistic UI + 寫入 IndexedDB + 入列 syncQueue（列級／欄位級更新）
   const mutateRecord = useCallback(
     (
       sheet: WritableSheetName,
@@ -626,7 +658,6 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dataRef.current = nextData;
       setData(nextData);
 
-      // 若是自己剛新增留言，立刻記為已知與已讀，避免自己收到自己的通知
       if (sheet === '留言板' && op !== 'delete') {
         if (!knownMessageIdsRef.current) knownMessageIdsRef.current = new Set();
         knownMessageIdsRef.current.add(keyValue);
@@ -648,30 +679,93 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [],
   );
 
-  // 設定 GAS URL 與通關密語並立即驗證連線
+  // 將成功連線的行程自動存入多行程書籤清單
+  const upsertProfileLocally = useCallback(
+    (url: string, code: string, customName?: string) => {
+      if (!url) return;
+      const derivedName =
+        customName?.trim() ||
+        dataRef.current.行程資訊[0]?.行程名稱 ||
+        `行程書籤 (${url.slice(-10, -5)})`;
+
+      setTripProfiles((prev) => {
+        const idx = prev.findIndex((p) => p.gasUrl === url);
+        const entry: TripProfile = {
+          id: idx !== -1 ? prev[idx].id : `prof_${Date.now()}`,
+          name: derivedName,
+          gasUrl: url,
+          passcode: code,
+          savedAt: new Date().toISOString(),
+        };
+        const next = idx !== -1 ? prev.map((p, i) => (i === idx ? entry : p)) : [entry, ...prev];
+        saveTripProfiles(next);
+        return next;
+      });
+    },
+    [],
+  );
+
   const configureBackend = useCallback(
-    async (url: string, code: string): Promise<boolean> => {
+    async (url: string, code: string, profileName?: string): Promise<boolean> => {
       const cleanUrl = url.trim();
       const cleanCode = code.trim();
+      const urlChanged = cleanUrl !== gasUrl;
+
       saveGasUrl(cleanUrl);
       savePasscode(cleanCode);
       setGasUrl(cleanUrl);
       setPasscode(cleanCode);
       knownMessageIdsRef.current = null;
+      remoteLastUpdatedRef.current = '';
 
       if (!cleanUrl) {
         setNeedsPasscode(false);
         return true;
       }
 
+      if (urlChanged) {
+        await clearAllIDBData();
+        setSyncQueue([]);
+        queueRef.current = [];
+        saveMyMemberId('', true);
+        setMyMemberIdState('');
+        setIdentityDismissed(false);
+      }
+
       const ok = await syncNow(cleanUrl, cleanCode);
       if (ok) {
         setNeedsPasscode(false);
+        upsertProfileLocally(cleanUrl, cleanCode, profileName);
         showToast('已連線 Google 試算表並載入最新資料');
       }
       return ok;
     },
-    [syncNow, showToast],
+    [gasUrl, syncNow, upsertProfileLocally, showToast],
+  );
+
+  const switchTripProfile = useCallback(
+    async (profile: TripProfile): Promise<boolean> => {
+      if (queueRef.current.length > 0) {
+        const proceed = window.confirm(
+          `目前還有 ${queueRef.current.length} 筆未同步異動，切換行程會清除目前暫存佇列，確定要切換到「${profile.name}」嗎？`,
+        );
+        if (!proceed) return false;
+      }
+      return configureBackend(profile.gasUrl, profile.passcode, profile.name);
+    },
+    [configureBackend],
+  );
+
+  const removeTripProfile = useCallback(
+    (profileId: string) => {
+      setTripProfiles((prev) => {
+        const next = prev.filter((p) => p.id !== profileId);
+        saveTripProfiles(next);
+        return next;
+      });
+      showToast('已移除行程書籤');
+    },
+    [showToast],
   );
 
   const switchToMockMode = useCallback(async () => {
@@ -679,6 +773,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setGasUrl('');
     setNeedsPasscode(false);
     setSyncError(null);
+    remoteLastUpdatedRef.current = '';
     const mock = createMockData();
     knownMessageIdsRef.current = new Set(mock.留言板.map((m) => m.留言ID));
     await clearAllIDBData();
@@ -706,6 +801,43 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     showToast('已重置內建範例資料');
   }, [showToast]);
 
+  /**
+   * 下山後／換手機時一鍵登出並清除本機所有個資快取（IndexedDB + 密語 + 身分 + 已讀與轉帳紀錄）
+   */
+  const logoutAndClearAllLocalData = useCallback(
+    async (clearProfiles = false) => {
+      await clearAllIDBData();
+      clearSensitiveLocalStorage(clearProfiles);
+      knownMessageIdsRef.current = null;
+      remoteLastUpdatedRef.current = '';
+      setData(EMPTY_DATA);
+      setSyncQueue([]);
+      queueRef.current = [];
+      setPasscode('');
+      setMyMemberIdState('');
+      setSettledTransfers({});
+      setReadMessageIds([]);
+      setIncomingBanner(null);
+      setLastSyncedAt(null);
+      setSyncError(null);
+      setIdentityDismissed(false);
+      setForceIdentityOpen(false);
+      updateAppBadge(0);
+      if (clearProfiles) {
+        setTripProfiles([]);
+      }
+      if (gasUrl) {
+        setNeedsPasscode(true);
+      } else {
+        const mock = createMockData();
+        setData(mock);
+        await saveAllSheetsToIDB(mock);
+      }
+      showToast('已登出並清除本機所有快取與敏感資料');
+    },
+    [gasUrl, showToast],
+  );
+
   return (
     <AppContext.Provider
       value={{
@@ -726,6 +858,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         theme,
         settledTransfers,
         toastMessage,
+        tripProfiles,
         unreadBoardCount,
         notificationStatus,
         notificationsEnabled,
@@ -733,8 +866,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         mutateRecord,
         syncNow,
         configureBackend,
+        switchTripProfile,
+        removeTripProfile,
         switchToMockMode,
         resetMockData,
+        logoutAndClearAllLocalData,
         setMyMemberId,
         dismissIdentityPrompt,
         openIdentityPicker,

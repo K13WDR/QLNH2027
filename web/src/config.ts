@@ -6,8 +6,17 @@ const STORAGE_THEME_KEY = 'wm_theme';
 const STORAGE_SETTLED_KEY = 'wm_settled_transfers';
 const STORAGE_READ_MSG_IDS_KEY = 'wm_read_board_ids';
 const STORAGE_NOTIFY_ENABLED_KEY = 'wm_notify_enabled';
+const STORAGE_TRIP_PROFILES_KEY = 'wm_trip_profiles';
 
 export const ENV_GAS_URL: string = (import.meta.env.VITE_GAS_URL || '').trim();
+
+export interface TripProfile {
+  id: string;
+  name: string;
+  gasUrl: string;
+  passcode: string;
+  savedAt: string;
+}
 
 export function getSavedGasUrl(): string {
   try {
@@ -129,7 +138,6 @@ export function getSavedReadMessageIds(): string[] {
 
 export function saveReadMessageIds(ids: string[]): void {
   try {
-    // 最多保留最近 500 筆已讀 ID，避免 localStorage 無限膨脹
     const trimmed = Array.from(new Set(ids)).slice(-500);
     localStorage.setItem(STORAGE_READ_MSG_IDS_KEY, JSON.stringify(trimmed));
   } catch {
@@ -148,6 +156,39 @@ export function getSavedNotificationsEnabled(): boolean {
 export function saveNotificationsEnabled(enabled: boolean): void {
   try {
     localStorage.setItem(STORAGE_NOTIFY_ENABLED_KEY, String(enabled));
+  } catch {
+    // ignore
+  }
+}
+
+export function getSavedTripProfiles(): TripProfile[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_TRIP_PROFILES_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveTripProfiles(profiles: TripProfile[]): void {
+  try {
+    localStorage.setItem(STORAGE_TRIP_PROFILES_KEY, JSON.stringify(profiles));
+  } catch {
+    // ignore
+  }
+}
+
+export function clearSensitiveLocalStorage(clearProfiles = false): void {
+  try {
+    localStorage.removeItem(STORAGE_PASSCODE_KEY);
+    localStorage.removeItem(STORAGE_MY_MEMBER_KEY);
+    localStorage.removeItem(STORAGE_SETTLED_KEY);
+    localStorage.removeItem(STORAGE_READ_MSG_IDS_KEY);
+    sessionStorage.removeItem(STORAGE_MY_MEMBER_KEY);
+    if (clearProfiles) {
+      localStorage.removeItem(STORAGE_TRIP_PROFILES_KEY);
+    }
   } catch {
     // ignore
   }

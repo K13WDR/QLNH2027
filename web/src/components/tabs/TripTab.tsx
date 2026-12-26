@@ -4,11 +4,14 @@ import {
   Car,
   ChevronDown,
   ChevronUp,
+  Copy,
+  Download,
   Edit3,
   Eye,
   EyeOff,
   Fuel,
   IdCard,
+  Landmark,
   MapPin,
   Phone,
   PhoneCall,
@@ -23,6 +26,8 @@ import {
 import { CAR_COLOR_OPTIONS, getCarPalette, MORANDI_COLORS } from '../../constants/colors';
 import { useApp } from '../../context/AppContext';
 import type { CarColorTag, Member, TripInfo, Vehicle } from '../../types/schema';
+import { buildStayBehindReportText, downloadInsuranceCsv } from '../../utils/exportHelpers';
+import { generateUniqueId } from '../../utils/id';
 import { MemberBadge } from '../layout/MemberBadge';
 
 function computeDays(start: string, end: string): number {
@@ -34,15 +39,6 @@ function computeDays(start: string, end: string): number {
   return diff > 0 ? diff : 1;
 }
 
-function nextId(prefix: string, existingIds: string[]): string {
-  let maxNum = 0;
-  for (const id of existingIds) {
-    const m = id.match(/(\d+)$/);
-    if (m) maxNum = Math.max(maxNum, Number(m[1]));
-  }
-  return `${prefix}${String(maxNum + 1).padStart(2, '0')}`;
-}
-
 function maskIdNumber(raw?: string): string {
   const s = (raw || '').trim();
   if (!s) return '';
@@ -51,7 +47,7 @@ function maskIdNumber(raw?: string): string {
 }
 
 export function TripTab() {
-  const { data, mutateRecord, showToast } = useApp();
+  const { data, myMemberId, mutateRecord, showToast } = useApp();
   const trip: TripInfo | undefined = data.行程資訊[0];
   const vehicles = data.車輛;
   const members = data.人員;
@@ -96,6 +92,8 @@ export function TripTab() {
     緊急聯絡人: '',
     緊急聯絡人關係: '',
     緊急連絡人手機: '',
+    銀行代碼: '',
+    匯款帳號: '',
   });
   const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
@@ -184,7 +182,7 @@ export function TripTab() {
   function saveVehicle(e: React.FormEvent) {
     e.preventDefault();
     if (!vehicleDraft.車輛名稱.trim()) return;
-    const id = editingVehicleId || nextId('C', vehicles.map((v) => v.車輛ID));
+    const id = editingVehicleId || generateUniqueId('C', myMemberId);
     mutateRecord('車輛', editingVehicleId ? 'patch' : 'upsert', id, {
       ...vehicleDraft,
       車輛名稱: vehicleDraft.車輛名稱.trim(),
@@ -220,6 +218,8 @@ export function TripTab() {
       緊急聯絡人: '',
       緊急聯絡人關係: '',
       緊急連絡人手機: '',
+      銀行代碼: '',
+      匯款帳號: '',
     });
     setMemberModalOpen(true);
   }
@@ -236,6 +236,8 @@ export function TripTab() {
       緊急聯絡人: m.緊急聯絡人 || '',
       緊急聯絡人關係: m.緊急聯絡人關係 || '',
       緊急連絡人手機: m.緊急連絡人手機 || '',
+      銀行代碼: m.銀行代碼 || '',
+      匯款帳號: m.匯款帳號 || '',
     });
     setMemberModalOpen(true);
   }
@@ -243,7 +245,7 @@ export function TripTab() {
   function saveMember(e: React.FormEvent) {
     e.preventDefault();
     if (!memberDraft.姓名.trim()) return;
-    const id = editingMemberId || nextId('M', members.map((m) => m.人員ID));
+    const id = editingMemberId || generateUniqueId('M', myMemberId);
     mutateRecord('人員', editingMemberId ? 'patch' : 'upsert', id, {
       ...memberDraft,
       姓名: memberDraft.姓名.trim(),
@@ -252,9 +254,21 @@ export function TripTab() {
       緊急聯絡人: memberDraft.緊急聯絡人.trim(),
       緊急聯絡人關係: memberDraft.緊急聯絡人關係.trim(),
       緊急連絡人手機: memberDraft.緊急連絡人手機.trim(),
+      銀行代碼: (memberDraft.銀行代碼 || '').trim(),
+      匯款帳號: (memberDraft.匯款帳號 || '').trim(),
     });
     setMemberModalOpen(false);
     showToast(editingMemberId ? '已更新隊員資料' : '已新增隊員');
+  }
+
+  async function handleCopyStayBehind() {
+    const text = buildStayBehindReportText(data);
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('已複製完整留守計畫，可直接貼進 LINE 群組！');
+    } catch {
+      showToast('瀏覽器不支援自動複製，請改用下載 CSV');
+    }
   }
 
   function deleteMember(m: Member) {
@@ -466,6 +480,29 @@ export function TripTab() {
                   ${totalCarFares.toLocaleString()}
                 </div>
               </div>
+            </div>
+
+            {/* 留守計畫與保險名冊一鍵匯出 */}
+            <div className="grid grid-cols-2 gap-2 pt-0.5">
+              <button
+                type="button"
+                onClick={() => void handleCopyStayBehind()}
+                className="btn-secondary py-2 px-3 text-xs"
+              >
+                <Copy className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                複製留守計畫
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  downloadInsuranceCsv(data);
+                  showToast('已下載保險／入園名冊 CSV（Excel 可直接開啟）');
+                }}
+                className="btn-secondary py-2 px-3 text-xs"
+              >
+                <Download className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
+                匯出保險名冊 CSV
+              </button>
             </div>
           </div>
         )}
@@ -780,6 +817,17 @@ export function TripTab() {
                             {m.緊急連絡人手機}
                           </a>
                         )}
+                      </div>
+                    )}
+
+                    {/* 匯款帳號（選填，自動連動至分帳結算） */}
+                    {(m.銀行代碼 || m.匯款帳號) && (
+                      <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                        <Landmark className="h-3 w-3 shrink-0" />
+                        <span className="font-mono">
+                          {m.銀行代碼 ? `(${m.銀行代碼}) ` : ''}
+                          {m.匯款帳號}
+                        </span>
                       </div>
                     )}
                   </div>
@@ -1151,6 +1199,44 @@ export function TripTab() {
                     placeholder="0987-654-321"
                     className="input-field text-sm"
                   />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/50 p-3 space-y-2.5">
+                <div className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                  分帳收款帳號（選填，轉帳結算可一鍵複製）
+                </div>
+                <div className="grid grid-cols-3 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                      銀行代碼
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={memberDraft.銀行代碼 || ''}
+                      onChange={(e) =>
+                        setMemberDraft({ ...memberDraft, 銀行代碼: e.target.value })
+                      }
+                      placeholder="例：004"
+                      className="input-field text-sm font-mono"
+                    />
+                  </div>
+                  <div className="col-span-2">
+                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                      匯款帳號
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={memberDraft.匯款帳號 || ''}
+                      onChange={(e) =>
+                        setMemberDraft({ ...memberDraft, 匯款帳號: e.target.value })
+                      }
+                      placeholder="方便下山收款用"
+                      className="input-field text-sm font-mono"
+                    />
+                  </div>
                 </div>
               </div>
 

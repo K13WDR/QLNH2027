@@ -49,6 +49,8 @@ export interface Member {
   緊急聯絡人: string;
   緊急聯絡人關係: string;
   緊急連絡人手機: string;
+  銀行代碼?: string;
+  匯款帳號?: string;
 }
 
 export interface GroupGear {
@@ -63,6 +65,7 @@ export interface GroupGear {
   攜帶狀態: string;
   已帶出: boolean;
   已帶回: boolean;
+  單件重量g?: number;
 }
 
 export interface PersonalGearCatalogItem {
@@ -81,6 +84,7 @@ export interface PersonalGearEntry {
   備用裝備: string;
   已打包確認: boolean;
   備註: string;
+  重量g?: number;
 }
 
 export interface Expense {
@@ -93,6 +97,7 @@ export interface Expense {
   分攤方式: SplitMethod;
   指定分攤人員ID清單: string; // 以 " , " 分隔，例如 "M01 , M02"
   備註: string;
+  收據照片?: string;
 }
 
 export type BoardCategory = '公告' | '集合交通' | '裝備討論' | '即時回報' | '一般';

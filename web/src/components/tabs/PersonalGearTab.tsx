@@ -5,6 +5,7 @@ import {
   ChevronUp,
   Eye,
   Filter,
+  Scale,
   Search,
   Snowflake,
   UserCheck,
@@ -23,8 +24,8 @@ interface GearRowEditorProps {
   memberId: string;
   onSaveField: (
     catalogId: string,
-    field: '主裝備' | '備用裝備' | '已打包確認' | '備註',
-    value: string | boolean,
+    field: '主裝備' | '備用裝備' | '已打包確認' | '備註' | '重量g',
+    value: string | boolean | number,
   ) => void;
 }
 
@@ -32,25 +33,31 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
   const [primaryText, setPrimaryText] = useState(entry?.主裝備 || '');
   const [backupText, setBackupText] = useState(entry?.備用裝備 || '');
   const [noteText, setNoteText] = useState(entry?.備註 || '');
+  const [weightText, setWeightText] = useState(
+    entry?.重量g && entry.重量g > 0 ? String(entry.重量g) : '',
+  );
   const [showNote, setShowNote] = useState(Boolean(entry?.備註));
 
   const primaryTimer = useRef<number | null>(null);
   const backupTimer = useRef<number | null>(null);
   const noteTimer = useRef<number | null>(null);
+  const weightTimer = useRef<number | null>(null);
 
   // 切換隊員或同步回傳更新時同步本地輸入值
   useEffect(() => {
     setPrimaryText(entry?.主裝備 || '');
     setBackupText(entry?.備用裝備 || '');
     setNoteText(entry?.備註 || '');
+    setWeightText(entry?.重量g && entry.重量g > 0 ? String(entry.重量g) : '');
     setShowNote(Boolean(entry?.備註));
-  }, [memberId, entry?.主裝備, entry?.備用裝備, entry?.備註]);
+  }, [memberId, entry?.主裝備, entry?.備用裝備, entry?.備註, entry?.重量g]);
 
   useEffect(() => {
     return () => {
       if (primaryTimer.current) window.clearTimeout(primaryTimer.current);
       if (backupTimer.current) window.clearTimeout(backupTimer.current);
       if (noteTimer.current) window.clearTimeout(noteTimer.current);
+      if (weightTimer.current) window.clearTimeout(weightTimer.current);
     };
   }, []);
 
@@ -176,8 +183,39 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
         </div>
       </div>
 
-      {/* 可展開備註 */}
-      <div className="mt-2">
+      {/* 重量 (g) + 可展開備註 */}
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1">
+          <Scale className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+          <input
+            type="number"
+            min={0}
+            inputMode="numeric"
+            value={weightText}
+            onChange={(e) => {
+              const v = e.target.value;
+              setWeightText(v);
+              if (weightTimer.current) window.clearTimeout(weightTimer.current);
+              weightTimer.current = window.setTimeout(() => {
+                onSaveField(item.目錄ID, '重量g', Math.max(0, Number(v) || 0));
+              }, 450);
+            }}
+            onBlur={() => {
+              if (weightTimer.current) {
+                window.clearTimeout(weightTimer.current);
+                weightTimer.current = null;
+              }
+              const parsed = Math.max(0, Number(weightText) || 0);
+              if (parsed !== (Number(entry?.重量g) || 0)) {
+                onSaveField(item.目錄ID, '重量g', parsed);
+              }
+            }}
+            placeholder="重量"
+            className="w-16 bg-transparent text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none"
+          />
+          <span className="text-[11px] font-bold text-slate-400">g</span>
+        </div>
+
         {showNote ? (
           <input
             type="text"
@@ -189,7 +227,7 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
             }}
             onBlur={() => flushSave(noteTimer, '備註', noteText, entry?.備註 || '')}
             placeholder="填寫待辦提醒（如：租借、待換電池）..."
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:border-sky-500 focus:outline-none"
+            className="min-w-[160px] flex-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:border-sky-500 focus:outline-none"
           />
         ) : (
           <button
@@ -257,12 +295,13 @@ export function PersonalGearTab() {
   const activeVehicle = vehicles.find((v) => v.車輛ID === activeMember?.搭乘車輛ID);
   const activePalette = getCarPalette(activeVehicle?.色系標籤);
 
-  // 計算當前隊員完成度
+  // 計算當前隊員完成度與負重估算（個人裝備 + 負責公裝）
   const stats = useMemo(() => {
     let packedAll = 0;
     let filledAll = 0;
     let snowTotal = 0;
     let snowPacked = 0;
+    let personalWeightG = 0;
 
     for (const item of catalog) {
       const entry = entryLookup.get(`${selectedMemberId}__${item.目錄ID}`);
@@ -270,19 +309,31 @@ export function PersonalGearTab() {
       const isFilled = Boolean(entry?.主裝備?.trim() || entry?.備用裝備?.trim());
       if (isPacked) packedAll++;
       if (isFilled) filledAll++;
+      personalWeightG += Number(entry?.重量g) || 0;
       if (item.雪季必備) {
         snowTotal++;
         if (isPacked) snowPacked++;
       }
     }
+
+    let groupWeightG = 0;
+    for (const g of data.團體裝備) {
+      if (g.裝備負責人ID === selectedMemberId) {
+        groupWeightG += (Number(g.單件重量g) || 0) * Math.max(1, Number(g.需求數量) || 1);
+      }
+    }
+
     return {
       total: catalog.length,
       packedAll,
       filledAll,
       snowTotal,
       snowPacked,
+      personalWeightG,
+      groupWeightG,
+      totalWeightG: personalWeightG + groupWeightG,
     };
-  }, [catalog, entryLookup, selectedMemberId]);
+  }, [catalog, entryLookup, selectedMemberId, data.團體裝備]);
 
   // 篩選並依分類分群
   const groupedCatalog = useMemo(() => {
@@ -307,8 +358,8 @@ export function PersonalGearTab() {
 
   function handleSaveField(
     catalogId: string,
-    field: '主裝備' | '備用裝備' | '已打包確認' | '備註',
-    value: string | boolean,
+    field: '主裝備' | '備用裝備' | '已打包確認' | '備註' | '重量g',
+    value: string | boolean | number,
   ) {
     if (!selectedMemberId) return;
     const existing = entryLookup.get(`${selectedMemberId}__${catalogId}`);
@@ -327,6 +378,7 @@ export function PersonalGearTab() {
         備用裝備: field === '備用裝備' ? value : '',
         已打包確認: field === '已打包確認' ? value : false,
         備註: field === '備註' ? value : '',
+        重量g: field === '重量g' ? Number(value) || 0 : 0,
       });
     }
   }
@@ -464,6 +516,34 @@ export function PersonalGearTab() {
                 <span>
                   完成率 {stats.total > 0 ? Math.round((stats.packedAll / stats.total) * 100) : 0}%
                 </span>
+              </div>
+
+              {/* 負重統計列（個裝 + 負責公裝） */}
+              <div className="grid grid-cols-3 gap-1.5 border-t border-slate-200 dark:border-slate-800 pt-2 text-center">
+                <div>
+                  <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                    個人裝備重
+                  </div>
+                  <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                    {(stats.personalWeightG / 1000).toFixed(2)} kg
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                    負責公裝重
+                  </div>
+                  <div className="text-xs font-extrabold text-sky-700 dark:text-sky-300">
+                    {(stats.groupWeightG / 1000).toFixed(2)} kg
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                    總負重估算
+                  </div>
+                  <div className="text-xs font-black text-slate-900 dark:text-white">
+                    {(stats.totalWeightG / 1000).toFixed(2)} kg
+                  </div>
+                </div>
               </div>
             </div>
           </section>

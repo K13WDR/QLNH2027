@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import {
+  AlertOctagon,
   BookOpen,
   Compass,
   Copy,
@@ -14,6 +15,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { TripLogItem, TripLogType } from '../../types/schema';
+import { generateUniqueId } from '../../utils/id';
 import { MemberBadge } from '../layout/MemberBadge';
 
 type FilterType = 'ALL' | TripLogType;
@@ -137,11 +139,22 @@ export function TripLogTab() {
     });
   }, [logs, filter]);
 
-  function openNew(defaultType: TripLogType) {
+  // 篩出所有「撤退」／「撤退備案」關鍵安全提醒，置頂高亮顯示
+  const retreatAlerts = useMemo(
+    () =>
+      logs.filter(
+        (x) =>
+          String(x.天數或標籤 || '').includes('撤退') ||
+          String(x.標題 || '').includes('撤退'),
+      ),
+    [logs],
+  );
+
+  function openNew(defaultType: TripLogType, presetTag?: string) {
     setEditingId(null);
     setDraft({
       類型: defaultType,
-      天數或標籤: LOG_TYPE_META[defaultType].presetTags[0],
+      天數或標籤: presetTag || LOG_TYPE_META[defaultType].presetTags[0],
       標題: '',
       內容說明: '',
       連結網址: '',
@@ -169,8 +182,7 @@ export function TripLogTab() {
     e.preventDefault();
     if (!draft.標題.trim()) return;
 
-    const id =
-      editingId || `LOG_${Date.now()}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const id = editingId || generateUniqueId('LOG', myMemberId);
     const cleanUrl = draft.連結網址.trim() ? normalizeSafeUrl(draft.連結網址) : '';
 
     const payload: Record<string, unknown> = {
@@ -210,6 +222,47 @@ export function TripLogTab() {
 
   return (
     <div className="space-y-4">
+      {/* 0. 撤退時間檢查提醒（Turnaround Time 安全警示橫幅） */}
+      <section className="rounded-2xl border-2 border-rose-300 dark:border-rose-700 bg-rose-50/85 dark:bg-rose-950/35 p-3.5 space-y-2">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-sm font-extrabold text-rose-900 dark:text-rose-200">
+            <AlertOctagon className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
+            <span>撤退時間與安全判準（離線置頂提醒）</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => openNew('行程記錄', '撤退備案')}
+            className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-extrabold text-white active:scale-95"
+          >
+            + 設撤退點
+          </button>
+        </div>
+
+        {retreatAlerts.length === 0 ? (
+          <p className="text-xs font-medium text-rose-800/80 dark:text-rose-200/80">
+            尚未設定撤退關門時間（例：攻頂若超過 08:30 仍未登頂即折返），建議出發前由領隊補上。
+          </p>
+        ) : (
+          <div className="space-y-1.5">
+            {retreatAlerts.map((item) => (
+              <div
+                key={`retreat_${item.記錄ID}`}
+                className="rounded-xl bg-white/80 dark:bg-slate-900/70 px-3 py-2 text-xs space-y-0.5"
+              >
+                <div className="font-extrabold text-rose-900 dark:text-rose-200">
+                  {item.標題}
+                </div>
+                {item.內容說明 && (
+                  <div className="text-slate-700 dark:text-slate-300 whitespace-pre-wrap">
+                    {item.內容說明}
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
       {/* 1. 頂部快速新增入口（三類一鍵新增） */}
       <section className="editable-surface p-3.5 space-y-3">
         <div className="flex items-center justify-between gap-2">

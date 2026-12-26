@@ -1,5 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { KeyRound, Link2, RotateCcw, ShieldCheck, X } from 'lucide-react';
+import {
+  Bookmark,
+  CheckCircle2,
+  KeyRound,
+  Link2,
+  LogOut,
+  RotateCcw,
+  ShieldCheck,
+  Tag,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 
 interface PasscodeModalProps {
@@ -10,15 +21,22 @@ interface PasscodeModalProps {
 
 export function PasscodeModal({ isOpen, forceRequired = false, onClose }: PasscodeModalProps) {
   const {
+    data,
     gasUrl,
     passcode,
     isMockMode,
+    syncQueue,
     syncError,
+    tripProfiles,
     configureBackend,
+    switchTripProfile,
+    removeTripProfile,
     switchToMockMode,
     resetMockData,
+    logoutAndClearAllLocalData,
   } = useApp();
 
+  const [profileNameInput, setProfileNameInput] = useState('');
   const [urlInput, setUrlInput] = useState(gasUrl);
   const [codeInput, setCodeInput] = useState(passcode);
   const [submitting, setSubmitting] = useState(false);
@@ -28,9 +46,11 @@ export function PasscodeModal({ isOpen, forceRequired = false, onClose }: Passco
     if (isOpen) {
       setUrlInput(gasUrl);
       setCodeInput(passcode);
+      const matched = tripProfiles.find((p) => p.gasUrl === gasUrl);
+      setProfileNameInput(matched?.name || data.行程資訊[0]?.行程名稱 || '');
       setLocalError(null);
     }
-  }, [isOpen, gasUrl, passcode]);
+  }, [isOpen, gasUrl, passcode, tripProfiles, data.行程資訊]);
 
   if (!isOpen) return null;
 
@@ -46,7 +66,7 @@ export function PasscodeModal({ isOpen, forceRequired = false, onClose }: Passco
 
     setSubmitting(true);
     setLocalError(null);
-    const ok = await configureBackend(trimmedUrl, trimmedCode);
+    const ok = await configureBackend(trimmedUrl, trimmedCode, profileNameInput);
     setSubmitting(false);
 
     if (ok) {
@@ -56,6 +76,26 @@ export function PasscodeModal({ isOpen, forceRequired = false, onClose }: Passco
     }
   }
 
+  async function handleClearAll() {
+    if (syncQueue.length > 0) {
+      const ok = window.confirm(
+        `⚠ 目前還有 ${syncQueue.length} 筆離線資料尚未同步！強制清除將會遺失這些未送出的變更，確定仍要登出並清除本機快取嗎？`,
+      );
+      if (!ok) return;
+    } else {
+      const ok = window.confirm(
+        '確定要登出並清除此手機上的所有行程資料、隊員個資快取與通關密語嗎？（Google 試算表雲端資料不會受影響）',
+      );
+      if (!ok) return;
+    }
+    const alsoClearProfiles =
+      tripProfiles.length > 0
+        ? window.confirm('是否連同「已儲存的多行程書籤」也一併清除？（按「取消」可保留書籤方便下次登入）')
+        : false;
+    await logoutAndClearAllLocalData(alsoClearProfiles);
+    onClose();
+  }
+
   return (
     <div className="modal-backdrop">
       <div className="modal-sheet">
@@ -63,7 +103,7 @@ export function PasscodeModal({ isOpen, forceRequired = false, onClose }: Passco
           <div className="flex items-center gap-2">
             <ShieldCheck className="h-5 w-5 text-sky-600 dark:text-sky-400" />
             <h2 className="text-lg font-extrabold text-slate-900 dark:text-white">
-              {forceRequired ? '請輸入隊伍通關密語' : '後端連線與離線設定'}
+              {forceRequired ? '請輸入隊伍通關密語' : '後端連線、多行程與隱私設定'}
             </h2>
           </div>
           {!forceRequired && (
@@ -78,10 +118,83 @@ export function PasscodeModal({ isOpen, forceRequired = false, onClose }: Passco
           )}
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
+        {/* 多趟行程書籤切換 */}
+        {tripProfiles.length > 0 && (
+          <div className="mt-4 space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-600 dark:text-slate-300">
+              <Bookmark className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+              <span>已儲存的行程書籤（點擊一鍵切換）</span>
+            </div>
+            <div className="space-y-1.5">
+              {tripProfiles.map((prof) => {
+                const isCurrent = prof.gasUrl === gasUrl;
+                return (
+                  <div
+                    key={prof.id}
+                    className={`flex items-center justify-between gap-2 rounded-xl border-2 px-3 py-2 ${
+                      isCurrent
+                        ? 'border-sky-500 bg-sky-50/70 dark:bg-sky-950/40'
+                        : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60'
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      disabled={submitting}
+                      onClick={async () => {
+                        setSubmitting(true);
+                        const ok = await switchTripProfile(prof);
+                        setSubmitting(false);
+                        if (ok) onClose();
+                      }}
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                    >
+                      {isCurrent && (
+                        <CheckCircle2 className="h-4 w-4 shrink-0 text-sky-600 dark:text-sky-400" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                          {prof.name}
+                        </div>
+                        <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          {prof.gasUrl}
+                        </div>
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeTripProfile(prof.id)}
+                      className="rounded-lg p-1.5 text-slate-400 hover:text-rose-600"
+                      aria-label={`移除書籤 ${prof.name}`}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+          {!forceRequired && (
+            <div>
+              <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+                <Tag className="h-3.5 w-3.5" />
+                行程書籤名稱（選填，方便多團切換）
+              </label>
+              <input
+                type="text"
+                value={profileNameInput}
+                onChange={(e) => setProfileNameInput(e.target.value)}
+                placeholder="例：2027 奇萊南華雪季"
+                className="input-field text-sm"
+              />
+            </div>
+          )}
+
           <div>
-            <label className="mb-1.5 flex items-center gap-1.5 text-sm font-bold text-slate-700 dark:text-slate-200">
-              <Link2 className="h-4 w-4" />
+            <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+              <Link2 className="h-3.5 w-3.5" />
               GAS 網頁應用程式網址（Web App URL）
             </label>
             <input
@@ -91,14 +204,14 @@ export function PasscodeModal({ isOpen, forceRequired = false, onClose }: Passco
               placeholder="https://script.google.com/macros/s/.../exec"
               className="input-field text-sm"
             />
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
               留空將維持「展示模式（Mock Data）」，可免後端體驗完整功能與離線快取。
             </p>
           </div>
 
           <div>
-            <label className="mb-1.5 flex items-center gap-1.5 text-sm font-bold text-slate-700 dark:text-slate-200">
-              <KeyRound className="h-4 w-4" />
+            <label className="mb-1 flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+              <KeyRound className="h-3.5 w-3.5" />
               隊伍通關密語（PASSCODE）
             </label>
             <input
@@ -109,9 +222,6 @@ export function PasscodeModal({ isOpen, forceRequired = false, onClose }: Passco
               className="input-field"
               autoComplete="current-password"
             />
-            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              驗證成功後會記住於本機瀏覽器，下次離線開啟免重輸。
-            </p>
           </div>
 
           {(localError || syncError) && (
@@ -125,12 +235,22 @@ export function PasscodeModal({ isOpen, forceRequired = false, onClose }: Passco
           </button>
         </form>
 
+        {/* 下山隱私清除與展示工具 */}
         <div className="mt-5 border-t border-slate-200 dark:border-slate-800 pt-4 space-y-2.5">
           <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            展示／測試工具
+            隱私安全與展示工具
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {!isMockMode && (
+          <div className="grid grid-cols-1 gap-2">
+            <button
+              type="button"
+              onClick={() => void handleClearAll()}
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl border-2 border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/40 px-4 py-2.5 text-xs font-extrabold text-rose-700 dark:text-rose-300 active:scale-[0.98]"
+            >
+              <LogOut className="h-4 w-4" />
+              下山登出並清除本機所有個資與快取
+            </button>
+
+            {!isMockMode ? (
               <button
                 type="button"
                 onClick={async () => {
@@ -141,8 +261,7 @@ export function PasscodeModal({ isOpen, forceRequired = false, onClose }: Passco
               >
                 切換回內建展示模式
               </button>
-            )}
-            {isMockMode && (
+            ) : (
               <button
                 type="button"
                 onClick={async () => {

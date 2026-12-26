@@ -6,7 +6,9 @@ import {
   ImagePlus,
   Info,
   Loader2,
+  MapPin,
   MessageSquareText,
+  Navigation,
   Pin,
   PinOff,
   RefreshCw,
@@ -16,10 +18,24 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import type { BoardCategory, BoardMessage } from '../../types/schema';
+import { generateUniqueId } from '../../utils/id';
 import { compressImageForSheet } from '../../utils/imageCompress';
 import { MemberBadge } from '../layout/MemberBadge';
 
 const CATEGORIES: BoardCategory[] = ['公告', '集合交通', '裝備討論', '即時回報', '一般'];
+
+const GPS_CHECKIN_PRESETS = [
+  { label: '📍 抵登山口', text: '📍 已抵達登山口，準備起登！' },
+  { label: '🏔️ 抵山莊營地', text: '🏔️ 已抵達山莊／營地，全員狀況良好！' },
+  { label: '❄️ 雪況回報', text: '❄️ 現場雪況／結冰回報：' },
+  { label: '✅ 平安下山', text: '✅ 全員已平安下山抵登山口，報平安！' },
+];
+
+function extractGpsCoords(text: string): { lat: string; lng: string } | null {
+  const m = text.match(/座標[：:]\s*(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)/);
+  if (!m) return null;
+  return { lat: m[1], lng: m[2] };
+}
 
 const CATEGORY_STYLE: Record<string, string> = {
   公告: 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200',
@@ -72,10 +88,11 @@ export function MessageBoardTab() {
   const [pinNew, setPinNew] = useState(false);
   const [showNotifyHelp, setShowNotifyHelp] = useState(false);
 
-  // 圖片附加與燈箱預覽
+  // 圖片附加與燈箱預覽 + GPS 打卡
   const [imageDataUrl, setImageDataUrl] = useState<string>('');
   const [imageInfo, setImageInfo] = useState<string>('');
   const [compressing, setCompressing] = useState(false);
+  const [locatingGps, setLocatingGps] = useState(false);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -113,6 +130,38 @@ export function MessageBoardTab() {
     setImageInfo('');
   }
 
+  function handleGpsQuickFill(baseText: string) {
+    setCategory('即時回報');
+    if (!('geolocation' in navigator)) {
+      setContent((prev) => (prev ? `${prev}\n${baseText}` : baseText));
+      showToast('此裝置不支援 GPS，已帶入文字範本');
+      return;
+    }
+
+    setLocatingGps(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude.toFixed(5);
+        const lng = pos.coords.longitude.toFixed(5);
+        const altPart =
+          typeof pos.coords.altitude === 'number' && !isNaN(pos.coords.altitude)
+            ? `｜海拔：約 ${Math.round(pos.coords.altitude)}m`
+            : '';
+        const accPart = pos.coords.accuracy ? `（誤差 ±${Math.round(pos.coords.accuracy)}m）` : '';
+        const stamped = `${baseText}\n座標：${lat}, ${lng}${altPart}${accPart}`;
+        setContent((prev) => (prev ? `${prev}\n${stamped}` : stamped));
+        setLocatingGps(false);
+        showToast('已取得衛星 GPS 座標（無網路也能定位）');
+      },
+      () => {
+        setContent((prev) => (prev ? `${prev}\n${baseText}` : baseText));
+        setLocatingGps(false);
+        showToast('未能取得 GPS 座標（請確認定位權限），已帶入文字範本');
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
+    );
+  }
+
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     const trimmed = content.trim();
@@ -122,7 +171,7 @@ export function MessageBoardTab() {
       return;
     }
 
-    const msgId = `MSG_${Date.now()}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+    const msgId = generateUniqueId('MSG', myMemberId);
     mutateRecord('留言板', 'upsert', msgId, {
       時間: new Date().toISOString(),
       發布者ID: myMemberId,
@@ -224,13 +273,13 @@ export function MessageBoardTab() {
         {showNotifyHelp && (
           <div className="readonly-surface p-3 text-xs text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed">
             <p>
-              • <strong>即時偵測</strong>：開啟 App 期間會每 45 秒靜默檢查並於切換回畫面時自動拉取最新留言，有他人新留言即觸發系統通知與 App 圖示未讀紅點。
+              • <strong>省電輕量輪詢</strong>：開啟 App 期間會每 45 秒先發送不到 100 bytes 的變更檢查，有新留言才拉取資料並觸發系統通知與紅點。
             </p>
             <p>
               • <strong>iPhone（iOS 16.4+）</strong>：請先用 Safari 開啟本站，點下方分享圖示 →「<strong>加入主畫面</strong>」，從桌面圖示開啟後即可授權系統通知。
             </p>
             <p>
-              • <strong>省電限制</strong>：因採純靜態 PWA + Google 試算表架構，若手機把 App 完全滑掉關閉，系統會暫停網頁背景輪詢；下次切回 App 時會立刻同步並彙整未讀數。
+              • <strong>關 App 鎖屏也能 100% 收到推播（進階選用）</strong>：GAS 後端已內建免費推播串接！只需在 Apps Script「專案設定 → 指令碼屬性」填入 <code>NTFY_TOPIC</code>（搭配免費 ntfy App）、<code>TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID</code> 或 <code>LINE_CHANNEL_ACCESS_TOKEN + LINE_TO_ID</code>，並手動執行一次 <code>testPushWebhook()</code> 授權即可！
             </p>
           </div>
         )}
@@ -289,6 +338,28 @@ export function MessageBoardTab() {
                 {cat}
               </button>
             ))}
+          </div>
+
+          {/* GPS 衛星座標一鍵打卡回報（離線可用） */}
+          <div className="space-y-1">
+            <div className="flex items-center gap-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              <Navigation className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+              <span>GPS 座標快速打卡（無網路也可抓衛星座標與海拔）</span>
+              {locatingGps && <Loader2 className="h-3 w-3 animate-spin text-sky-600" />}
+            </div>
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {GPS_CHECKIN_PRESETS.map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  disabled={locatingGps}
+                  onClick={() => handleGpsQuickFill(preset.text)}
+                  className="shrink-0 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50/80 dark:bg-emerald-950/40 px-2.5 py-1.5 text-[11px] font-extrabold text-emerald-900 dark:text-emerald-200 active:scale-95 disabled:opacity-60"
+                >
+                  {preset.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           <textarea
@@ -487,6 +558,23 @@ export function MessageBoardTab() {
                     {msg.內容}
                   </p>
                 )}
+
+                {/* 若留言內含 GPS 座標，自動顯示地圖開啟按鈕 */}
+                {(() => {
+                  const coords = extractGpsCoords(msg.內容 || '');
+                  if (!coords) return null;
+                  return (
+                    <a
+                      href={`https://maps.google.com/?q=${coords.lat},${coords.lng}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 text-xs font-extrabold text-emerald-800 dark:text-emerald-200"
+                    >
+                      <MapPin className="h-3.5 w-3.5" />
+                      在地圖檢視打卡座標 ({coords.lat}, {coords.lng})
+                    </a>
+                  );
+                })()}
 
                 {/* 附加圖片（點擊全螢幕放大） */}
                 {msg.圖片 && (
