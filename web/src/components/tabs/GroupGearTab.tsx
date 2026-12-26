@@ -84,18 +84,21 @@ export function GroupGearTab() {
           groupWeightG += (Number(g.單件重量g) || 0) * Math.max(1, Number(g.需求數量) || 1);
         }
       }
-      let personalWeightG = 0;
+      let primaryWeightG = 0;
+      let backupWeightG = 0;
       for (const pe of data.個人裝備填寫) {
         if (pe.人員ID === m.人員ID) {
-          personalWeightG += Number(pe.重量g) || 0;
+          primaryWeightG += Number(pe.主裝備重量g) || 0;
+          backupWeightG += Number(pe.備用裝備重量g) || 0;
         }
       }
       return {
         member: m,
         gearCount,
         groupWeightG,
-        personalWeightG,
-        totalWeightG: groupWeightG + personalWeightG,
+        primaryWeightG,
+        backupWeightG,
+        totalWeightG: groupWeightG + primaryWeightG + backupWeightG,
       };
     });
     const maxWeightG = Math.max(1, ...list.map((x) => x.totalWeightG));
@@ -513,7 +516,7 @@ export function GroupGearTab() {
               </div>
               <div className="space-y-2">
                 {memberWeightStats.list.map(
-                  ({ member, gearCount, groupWeightG, personalWeightG, totalWeightG }) => {
+                  ({ member, gearCount, groupWeightG, primaryWeightG, backupWeightG, totalWeightG }) => {
                     const pct = Math.round((totalWeightG / memberWeightStats.maxWeightG) * 100);
                     return (
                       <div
@@ -543,7 +546,8 @@ export function GroupGearTab() {
                         </div>
                         <div className="flex justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                           <span>公裝 {(groupWeightG / 1000).toFixed(2)} kg</span>
-                          <span>個裝 {(personalWeightG / 1000).toFixed(2)} kg</span>
+                          <span>主裝 {(primaryWeightG / 1000).toFixed(2)} kg</span>
+                          <span>備用 {(backupWeightG / 1000).toFixed(2)} kg</span>
                         </div>
                       </div>
                     );

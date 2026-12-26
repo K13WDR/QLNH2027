@@ -85,7 +85,8 @@ export interface PersonalGearEntry {
   備用裝備: string;
   已打包確認: boolean;
   備註: string;
-  重量g?: number;
+  主裝備重量g?: number;
+  備用裝備重量g?: number;
 }
 
 export interface Expense {

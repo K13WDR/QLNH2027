@@ -205,12 +205,12 @@ export function createMockData(): AllSheetsData {
     個人裝備目錄: MOCK_PERSONAL_CATALOG.map((c) => ({ ...c })),
     個人裝備填寫: [
       // M01 阿岳
-      { 紀錄ID: 'M01_P01', 人員ID: 'M01', 目錄ID: 'P01', 主裝備: 'Grivel G12 New-Matic', 備用裝備: '備用快扣束帶x2', 已打包確認: true, 備註: '已磨尖測試', 重量g: 980 },
-      { 紀錄ID: 'M01_P02', 人員ID: 'M01', 目錄ID: 'P02', 主裝備: 'Petzl Summit 59cm', 備用裝備: '腕帶扣環', 已打包確認: true, 備註: '', 重量g: 380 },
-      { 紀錄ID: 'M01_P03', 人員ID: 'M01', 目錄ID: 'P03', 主裝備: 'Petzl Sirocco 頭盔', 備用裝備: '', 已打包確認: true, 備註: '', 重量g: 170 },
-      { 紀錄ID: 'M01_P14', 人員ID: 'M01', 目錄ID: 'P14', 主裝備: 'Montbell Alpine Down Parka', 備用裝備: '輕量化纖中層', 已打包確認: true, 備註: '', 重量g: 450 },
-      { 紀錄ID: 'M01_P31', 人員ID: 'M01', 目錄ID: 'P31', 主裝備: 'Western Mountaineering Versalite -12°C', 備用裝備: 'Sea to Summit 保暖內套', 已打包確認: true, 備註: '裝入防水壓縮袋', 重量g: 910 },
-      { 紀錄ID: 'M01_P47', 人員ID: 'M01', 目錄ID: 'P47', 主裝備: 'Nitecore NU33', 備用裝備: 'Petzl Bindi 備用頭燈', 已打包確認: true, 備註: '', 重量g: 130 },
+      { 紀錄ID: 'M01_P01', 人員ID: 'M01', 目錄ID: 'P01', 主裝備: 'Grivel G12 New-Matic', 備用裝備: '備用快扣束帶x2', 已打包確認: true, 備註: '已磨尖測試', 主裝備重量g: 960, 備用裝備重量g: 45 },
+      { 紀錄ID: 'M01_P02', 人員ID: 'M01', 目錄ID: 'P02', 主裝備: 'Petzl Summit 59cm', 備用裝備: '腕帶扣環', 已打包確認: true, 備註: '', 主裝備重量g: 380, 備用裝備重量g: 25 },
+      { 紀錄ID: 'M01_P03', 人員ID: 'M01', 目錄ID: 'P03', 主裝備: 'Petzl Sirocco 頭盔', 備用裝備: '', 已打包確認: true, 備註: '', 主裝備重量g: 170, 備用裝備重量g: 0 },
+      { 紀錄ID: 'M01_P14', 人員ID: 'M01', 目錄ID: 'P14', 主裝備: 'Montbell Alpine Down Parka', 備用裝備: '輕量化纖中層', 已打包確認: true, 備註: '', 主裝備重量g: 450, 備用裝備重量g: 260 },
+      { 紀錄ID: 'M01_P31', 人員ID: 'M01', 目錄ID: 'P31', 主裝備: 'Western Mountaineering Versalite -12°C', 備用裝備: 'Sea to Summit 保暖內套', 已打包確認: true, 備註: '裝入防水壓縮袋', 主裝備重量g: 910, 備用裝備重量g: 240 },
+      { 紀錄ID: 'M01_P47', 人員ID: 'M01', 目錄ID: 'P47', 主裝備: 'Nitecore NU33', 備用裝備: 'Petzl Bindi 備用頭燈', 已打包確認: true, 備註: '', 主裝備重量g: 95, 備用裝備重量g: 35 },
       // M02 小雪
       { 紀錄ID: 'M02_P01', 人員ID: 'M02', 目錄ID: 'P01', 主裝備: 'Black Diamond Contact 10爪', 備用裝備: '止雪板檢查OK', 已打包確認: true, 備註: '' },
       { 紀錄ID: 'M02_P02', 人員ID: 'M02', 目錄ID: 'P02', 主裝備: 'Black Diamond Raven 55cm', 備用裝備: '', 已打包確認: false, 備註: '待領取租借品' },

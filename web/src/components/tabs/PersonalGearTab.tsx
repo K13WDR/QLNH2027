@@ -24,7 +24,7 @@ interface GearRowEditorProps {
   memberId: string;
   onSaveField: (
     catalogId: string,
-    field: '主裝備' | '備用裝備' | '已打包確認' | '備註' | '重量g',
+    field: '主裝備' | '備用裝備' | '已打包確認' | '備註' | '主裝備重量g' | '備用裝備重量g',
     value: string | boolean | number,
   ) => void;
 }
@@ -33,35 +33,55 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
   const [primaryText, setPrimaryText] = useState(entry?.主裝備 || '');
   const [backupText, setBackupText] = useState(entry?.備用裝備 || '');
   const [noteText, setNoteText] = useState(entry?.備註 || '');
-  const [weightText, setWeightText] = useState(
-    entry?.重量g && entry.重量g > 0 ? String(entry.重量g) : '',
+  const [primaryWeightText, setPrimaryWeightText] = useState(
+    entry?.主裝備重量g && entry.主裝備重量g > 0 ? String(entry.主裝備重量g) : '',
+  );
+  const [backupWeightText, setBackupWeightText] = useState(
+    entry?.備用裝備重量g && entry.備用裝備重量g > 0 ? String(entry.備用裝備重量g) : '',
   );
   const [showNote, setShowNote] = useState(Boolean(entry?.備註));
 
   const primaryTimer = useRef<number | null>(null);
   const backupTimer = useRef<number | null>(null);
   const noteTimer = useRef<number | null>(null);
-  const weightTimer = useRef<number | null>(null);
+  const primaryWeightTimer = useRef<number | null>(null);
+  const backupWeightTimer = useRef<number | null>(null);
 
   // 切換隊員或同步回傳更新時同步本地輸入值
   useEffect(() => {
     setPrimaryText(entry?.主裝備 || '');
     setBackupText(entry?.備用裝備 || '');
     setNoteText(entry?.備註 || '');
-    setWeightText(entry?.重量g && entry.重量g > 0 ? String(entry.重量g) : '');
+    setPrimaryWeightText(
+      entry?.主裝備重量g && entry.主裝備重量g > 0 ? String(entry.主裝備重量g) : '',
+    );
+    setBackupWeightText(
+      entry?.備用裝備重量g && entry.備用裝備重量g > 0 ? String(entry.備用裝備重量g) : '',
+    );
     setShowNote(Boolean(entry?.備註));
-  }, [memberId, entry?.主裝備, entry?.備用裝備, entry?.備註, entry?.重量g]);
+  }, [
+    memberId,
+    entry?.主裝備,
+    entry?.備用裝備,
+    entry?.備註,
+    entry?.主裝備重量g,
+    entry?.備用裝備重量g,
+  ]);
 
   useEffect(() => {
     return () => {
       if (primaryTimer.current) window.clearTimeout(primaryTimer.current);
       if (backupTimer.current) window.clearTimeout(backupTimer.current);
       if (noteTimer.current) window.clearTimeout(noteTimer.current);
-      if (weightTimer.current) window.clearTimeout(weightTimer.current);
+      if (primaryWeightTimer.current) window.clearTimeout(primaryWeightTimer.current);
+      if (backupWeightTimer.current) window.clearTimeout(backupWeightTimer.current);
     };
   }, []);
 
   const packed = Boolean(entry?.已打包確認);
+  const rowTotalWeightG =
+    (Math.max(0, Number(primaryWeightText) || 0)) +
+    (Math.max(0, Number(backupWeightText) || 0));
 
   function scheduleSave(
     timerRef: React.MutableRefObject<number | null>,
@@ -145,12 +165,44 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
         </button>
       </div>
 
-      {/* 下排：雙欄位輸入框（主裝備 + 備用裝備） */}
-      <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <div>
-          <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-300">
-            主裝備
-          </label>
+      {/* 下排：雙欄位輸入框（主裝備＋主克重 ／ 備用裝備＋備用克重） */}
+      <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+              主裝備
+            </label>
+            <div className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-1.5 py-0.5">
+              <Scale className="h-3 w-3 text-slate-400 shrink-0" />
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={primaryWeightText}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setPrimaryWeightText(v);
+                  if (primaryWeightTimer.current) window.clearTimeout(primaryWeightTimer.current);
+                  primaryWeightTimer.current = window.setTimeout(() => {
+                    onSaveField(item.目錄ID, '主裝備重量g', Math.max(0, Number(v) || 0));
+                  }, 420);
+                }}
+                onBlur={() => {
+                  if (primaryWeightTimer.current) {
+                    window.clearTimeout(primaryWeightTimer.current);
+                    primaryWeightTimer.current = null;
+                  }
+                  const parsed = Math.max(0, Number(primaryWeightText) || 0);
+                  if (parsed !== (Number(entry?.主裝備重量g) || 0)) {
+                    onSaveField(item.目錄ID, '主裝備重量g', parsed);
+                  }
+                }}
+                placeholder="主克重"
+                className="w-14 bg-transparent text-right text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none"
+              />
+              <span className="text-[10px] font-bold text-slate-400">g</span>
+            </div>
+          </div>
           <input
             type="text"
             value={primaryText}
@@ -164,10 +216,43 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
             className="input-field py-2 text-sm"
           />
         </div>
-        <div>
-          <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-300">
-            備用裝備
-          </label>
+
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+              備用裝備
+            </label>
+            <div className="inline-flex items-center gap-1 rounded-md border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-1.5 py-0.5">
+              <Scale className="h-3 w-3 text-slate-400 shrink-0" />
+              <input
+                type="number"
+                min={0}
+                inputMode="numeric"
+                value={backupWeightText}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setBackupWeightText(v);
+                  if (backupWeightTimer.current) window.clearTimeout(backupWeightTimer.current);
+                  backupWeightTimer.current = window.setTimeout(() => {
+                    onSaveField(item.目錄ID, '備用裝備重量g', Math.max(0, Number(v) || 0));
+                  }, 420);
+                }}
+                onBlur={() => {
+                  if (backupWeightTimer.current) {
+                    window.clearTimeout(backupWeightTimer.current);
+                    backupWeightTimer.current = null;
+                  }
+                  const parsed = Math.max(0, Number(backupWeightText) || 0);
+                  if (parsed !== (Number(entry?.備用裝備重量g) || 0)) {
+                    onSaveField(item.目錄ID, '備用裝備重量g', parsed);
+                  }
+                }}
+                placeholder="備克重"
+                className="w-14 bg-transparent text-right text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none"
+              />
+              <span className="text-[10px] font-bold text-slate-400">g</span>
+            </div>
+          </div>
           <input
             type="text"
             value={backupText}
@@ -183,38 +268,14 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
         </div>
       </div>
 
-      {/* 重量 (g) + 可展開備註 */}
+      {/* 本項合計克重 + 可展開備註 */}
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <div className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-2 py-1">
-          <Scale className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-          <input
-            type="number"
-            min={0}
-            inputMode="numeric"
-            value={weightText}
-            onChange={(e) => {
-              const v = e.target.value;
-              setWeightText(v);
-              if (weightTimer.current) window.clearTimeout(weightTimer.current);
-              weightTimer.current = window.setTimeout(() => {
-                onSaveField(item.目錄ID, '重量g', Math.max(0, Number(v) || 0));
-              }, 450);
-            }}
-            onBlur={() => {
-              if (weightTimer.current) {
-                window.clearTimeout(weightTimer.current);
-                weightTimer.current = null;
-              }
-              const parsed = Math.max(0, Number(weightText) || 0);
-              if (parsed !== (Number(entry?.重量g) || 0)) {
-                onSaveField(item.目錄ID, '重量g', parsed);
-              }
-            }}
-            placeholder="重量"
-            className="w-16 bg-transparent text-xs font-bold text-slate-800 dark:text-slate-100 focus:outline-none"
-          />
-          <span className="text-[11px] font-bold text-slate-400">g</span>
-        </div>
+        {rowTotalWeightG > 0 && (
+          <span className="inline-flex items-center gap-1 rounded-md bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-extrabold text-slate-600 dark:text-slate-300">
+            <Scale className="h-3 w-3 text-sky-600 dark:text-sky-400" />
+            本項合計 {rowTotalWeightG.toLocaleString()}g
+          </span>
+        )}
 
         {showNote ? (
           <input
@@ -295,13 +356,14 @@ export function PersonalGearTab() {
   const activeVehicle = vehicles.find((v) => v.車輛ID === activeMember?.搭乘車輛ID);
   const activePalette = getCarPalette(activeVehicle?.色系標籤);
 
-  // 計算當前隊員完成度與負重估算（個人裝備 + 負責公裝）
+  // 計算當前隊員完成度與負重估算（主裝備 + 備用裝備 + 負責公裝）
   const stats = useMemo(() => {
     let packedAll = 0;
     let filledAll = 0;
     let snowTotal = 0;
     let snowPacked = 0;
-    let personalWeightG = 0;
+    let primaryWeightG = 0;
+    let backupWeightG = 0;
 
     for (const item of catalog) {
       const entry = entryLookup.get(`${selectedMemberId}__${item.目錄ID}`);
@@ -309,7 +371,8 @@ export function PersonalGearTab() {
       const isFilled = Boolean(entry?.主裝備?.trim() || entry?.備用裝備?.trim());
       if (isPacked) packedAll++;
       if (isFilled) filledAll++;
-      personalWeightG += Number(entry?.重量g) || 0;
+      primaryWeightG += Number(entry?.主裝備重量g) || 0;
+      backupWeightG += Number(entry?.備用裝備重量g) || 0;
       if (item.雪季必備) {
         snowTotal++;
         if (isPacked) snowPacked++;
@@ -329,9 +392,10 @@ export function PersonalGearTab() {
       filledAll,
       snowTotal,
       snowPacked,
-      personalWeightG,
+      primaryWeightG,
+      backupWeightG,
       groupWeightG,
-      totalWeightG: personalWeightG + groupWeightG,
+      totalWeightG: primaryWeightG + backupWeightG + groupWeightG,
     };
   }, [catalog, entryLookup, selectedMemberId, data.團體裝備]);
 
@@ -358,7 +422,7 @@ export function PersonalGearTab() {
 
   function handleSaveField(
     catalogId: string,
-    field: '主裝備' | '備用裝備' | '已打包確認' | '備註' | '重量g',
+    field: '主裝備' | '備用裝備' | '已打包確認' | '備註' | '主裝備重量g' | '備用裝備重量g',
     value: string | boolean | number,
   ) {
     if (!selectedMemberId) return;
@@ -378,7 +442,8 @@ export function PersonalGearTab() {
         備用裝備: field === '備用裝備' ? value : '',
         已打包確認: field === '已打包確認' ? value : false,
         備註: field === '備註' ? value : '',
-        重量g: field === '重量g' ? Number(value) || 0 : 0,
+        主裝備重量g: field === '主裝備重量g' ? Number(value) || 0 : 0,
+        備用裝備重量g: field === '備用裝備重量g' ? Number(value) || 0 : 0,
       });
     }
   }
@@ -518,19 +583,27 @@ export function PersonalGearTab() {
                 </span>
               </div>
 
-              {/* 負重統計列（個裝 + 負責公裝） */}
-              <div className="grid grid-cols-3 gap-1.5 border-t border-slate-200 dark:border-slate-800 pt-2 text-center">
+              {/* 負重統計列（主裝備 + 備用裝備 + 負責公裝） */}
+              <div className="grid grid-cols-4 gap-1 border-t border-slate-200 dark:border-slate-800 pt-2 text-center">
                 <div>
                   <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                    個人裝備重
+                    主裝備
                   </div>
                   <div className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                    {(stats.personalWeightG / 1000).toFixed(2)} kg
+                    {(stats.primaryWeightG / 1000).toFixed(2)} kg
                   </div>
                 </div>
                 <div>
                   <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                    負責公裝重
+                    備用裝備
+                  </div>
+                  <div className="text-xs font-extrabold text-indigo-700 dark:text-indigo-300">
+                    {(stats.backupWeightG / 1000).toFixed(2)} kg
+                  </div>
+                </div>
+                <div>
+                  <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
+                    負責公裝
                   </div>
                   <div className="text-xs font-extrabold text-sky-700 dark:text-sky-300">
                     {(stats.groupWeightG / 1000).toFixed(2)} kg
@@ -538,7 +611,7 @@ export function PersonalGearTab() {
                 </div>
                 <div>
                   <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400">
-                    總負重估算
+                    總負重
                   </div>
                   <div className="text-xs font-black text-slate-900 dark:text-white">
                     {(stats.totalWeightG / 1000).toFixed(2)} kg
@@ -780,7 +853,14 @@ export function PersonalGearTab() {
 
                     <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
                       <div className="rounded-xl bg-slate-100/90 dark:bg-slate-800/80 p-2.5">
-                        <div className="font-bold text-slate-500 dark:text-slate-400">主裝備</div>
+                        <div className="flex items-center justify-between font-bold text-slate-500 dark:text-slate-400">
+                          <span>主裝備</span>
+                          {Number(entry?.主裝備重量g) > 0 && (
+                            <span className="text-[10px] text-sky-700 dark:text-sky-300">
+                              {entry!.主裝備重量g}g
+                            </span>
+                          )}
+                        </div>
                         <div
                           className={`mt-0.5 font-extrabold ${
                             hasPrimary
@@ -792,7 +872,14 @@ export function PersonalGearTab() {
                         </div>
                       </div>
                       <div className="rounded-xl bg-slate-100/90 dark:bg-slate-800/80 p-2.5">
-                        <div className="font-bold text-slate-500 dark:text-slate-400">備用裝備</div>
+                        <div className="flex items-center justify-between font-bold text-slate-500 dark:text-slate-400">
+                          <span>備用裝備</span>
+                          {Number(entry?.備用裝備重量g) > 0 && (
+                            <span className="text-[10px] text-indigo-700 dark:text-indigo-300">
+                              {entry!.備用裝備重量g}g
+                            </span>
+                          )}
+                        </div>
                         <div className="mt-0.5 font-bold text-slate-800 dark:text-slate-200">
                           {hasBackup ? entry!.備用裝備 : '—'}
                         </div>

@@ -75,10 +75,13 @@ const SHEET_SCHEMAS = {
   '個人裝備填寫': {
     primaryKey: '紀錄ID',
     readonly: false,
-    headers: ['紀錄ID', '人員ID', '目錄ID', '主裝備', '備用裝備', '已打包確認', '備註', '重量g'],
-    numberFields: ['重量g'],
+    headers: ['紀錄ID', '人員ID', '目錄ID', '主裝備', '備用裝備', '已打包確認', '備註', '主裝備重量g', '備用裝備重量g'],
+    numberFields: ['主裝備重量g', '備用裝備重量g'],
     booleanFields: ['已打包確認'],
     dateFields: [],
+    headerAliases: {
+      '主裝備重量g': ['重量g'],
+    },
   },
   '分帳明細': {
     primaryKey: '帳目ID',
