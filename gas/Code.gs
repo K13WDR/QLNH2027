@@ -39,10 +39,14 @@ const SHEET_SCHEMAS = {
   '人員': {
     primaryKey: '人員ID',
     readonly: false,
-    headers: ['人員ID', '姓名', '出發地', '搭乘車輛ID', '角色備註', 'Email'],
+    headers: ['人員ID', '姓名', '出發地', '搭乘車輛ID', '角色備註', '手機', '身分證字號', '緊急聯絡人', '緊急聯絡人關係', '緊急連絡人手機'],
     numberFields: [],
     booleanFields: [],
     dateFields: [],
+    textFields: ['手機', '身分證字號', '緊急連絡人手機'],
+    headerAliases: {
+      '緊急連絡人手機': ['緊急聯絡人手機'],
+    },
   },
   '團體裝備': {
     primaryKey: '公裝ID',
@@ -284,7 +288,7 @@ function readAllSheets_(ss) {
       var obj = {};
       for (var hIdx = 0; hIdx < schema.headers.length; hIdx++) {
         var colName = schema.headers[hIdx];
-        var colIndex = headerIndexMap[colName];
+        var colIndex = resolveHeaderMap_(headerIndexMap, colName, schema);
         var rawVal = colIndex !== undefined ? rawRow[colIndex] : '';
         obj[colName] = deserializeCell_(colName, rawVal, schema, tz);
       }
@@ -364,10 +368,14 @@ function applyOperation_(ss, op) {
       var updatedFields = [];
       Object.keys(patchData).forEach(function (fieldName) {
         if (fieldName === schema.primaryKey) return; // 主鍵不覆蓋
-        var col = headerColMap[fieldName];
+        var col = resolveHeaderMap_(headerColMap, fieldName, schema);
         if (!col) return;
         var val = serializeCell_(fieldName, patchData[fieldName], schema);
-        sheet.getRange(rowIndex, col).setValue(val);
+        var cell = sheet.getRange(rowIndex, col);
+        if (schema.textFields && schema.textFields.indexOf(fieldName) !== -1) {
+          cell.setNumberFormat('@');
+        }
+        cell.setValue(val);
         updatedFields.push(fieldName);
       });
       return { opId: opId, ok: true, action: 'patched', keyValue: keyValue, updatedFields: updatedFields };
@@ -376,20 +384,53 @@ function applyOperation_(ss, op) {
       var newRow = new Array(headerRow.length);
       for (var i = 0; i < headerRow.length; i++) {
         var hName = headerRow[i];
+        var canonicalName = toCanonicalFieldName_(hName, schema);
         if (hName === schema.primaryKey) {
           newRow[i] = keyValue;
+        } else if (Object.prototype.hasOwnProperty.call(patchData, canonicalName)) {
+          newRow[i] = serializeCell_(canonicalName, patchData[canonicalName], schema);
         } else if (Object.prototype.hasOwnProperty.call(patchData, hName)) {
           newRow[i] = serializeCell_(hName, patchData[hName], schema);
         } else {
-          newRow[i] = defaultCellValue_(hName, schema);
+          newRow[i] = defaultCellValue_(canonicalName, schema);
         }
       }
-      sheet.appendRow(newRow);
+      var targetRowIdx = sheet.getLastRow() + 1;
+      for (var t = 0; t < headerRow.length; t++) {
+        var cName = toCanonicalFieldName_(headerRow[t], schema);
+        if (schema.textFields && schema.textFields.indexOf(cName) !== -1) {
+          sheet.getRange(targetRowIdx, t + 1).setNumberFormat('@');
+        }
+      }
+      sheet.getRange(targetRowIdx, 1, 1, newRow.length).setValues([newRow]);
       return { opId: opId, ok: true, action: 'inserted', keyValue: keyValue };
     }
   }
 
   return { opId: opId, ok: false, error: 'UNKNOWN_OP', op: action };
+}
+
+function resolveHeaderMap_(mapObj, fieldName, schema) {
+  if (mapObj[fieldName] !== undefined) return mapObj[fieldName];
+  if (schema.headerAliases && schema.headerAliases[fieldName]) {
+    var aliases = schema.headerAliases[fieldName];
+    for (var i = 0; i < aliases.length; i++) {
+      if (mapObj[aliases[i]] !== undefined) return mapObj[aliases[i]];
+    }
+  }
+  return undefined;
+}
+
+function toCanonicalFieldName_(headerName, schema) {
+  if (!schema.headerAliases) return headerName;
+  var keys = Object.keys(schema.headerAliases);
+  for (var i = 0; i < keys.length; i++) {
+    var canonical = keys[i];
+    if (schema.headerAliases[canonical].indexOf(headerName) !== -1) {
+      return canonical;
+    }
+  }
+  return headerName;
 }
 
 function findRowByPrimaryKey_(sheet, pkCol, keyValue) {

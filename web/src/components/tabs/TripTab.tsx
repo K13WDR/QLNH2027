@@ -5,11 +5,16 @@ import {
   ChevronDown,
   ChevronUp,
   Edit3,
+  Eye,
+  EyeOff,
   Fuel,
+  IdCard,
   MapPin,
+  Phone,
   PhoneCall,
   Plus,
   Save,
+  ShieldAlert,
   Trash2,
   UserPlus,
   Users,
@@ -36,6 +41,13 @@ function nextId(prefix: string, existingIds: string[]): string {
     if (m) maxNum = Math.max(maxNum, Number(m[1]));
   }
   return `${prefix}${String(maxNum + 1).padStart(2, '0')}`;
+}
+
+function maskIdNumber(raw?: string): string {
+  const s = (raw || '').trim();
+  if (!s) return '';
+  if (s.length <= 4) return s;
+  return `${s.slice(0, 3)}****${s.slice(-3)}`;
 }
 
 export function TripTab() {
@@ -79,8 +91,13 @@ export function TripTab() {
     出發地: '',
     搭乘車輛ID: '',
     角色備註: '',
-    Email: '',
+    手機: '',
+    身分證字號: '',
+    緊急聯絡人: '',
+    緊急聯絡人關係: '',
+    緊急連絡人手機: '',
   });
+  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
   const [showAllMembers, setShowAllMembers] = useState(true);
 
@@ -198,7 +215,11 @@ export function TripTab() {
       出發地: '',
       搭乘車輛ID: defaultCarId,
       角色備註: '',
-      Email: '',
+      手機: '',
+      身分證字號: '',
+      緊急聯絡人: '',
+      緊急聯絡人關係: '',
+      緊急連絡人手機: '',
     });
     setMemberModalOpen(true);
   }
@@ -206,11 +227,15 @@ export function TripTab() {
   function openEditMember(m: Member) {
     setEditingMemberId(m.人員ID);
     setMemberDraft({
-      姓名: m.姓名,
-      出發地: m.出發地,
-      搭乘車輛ID: m.搭乘車輛ID,
-      角色備註: m.角色備註,
-      Email: m.Email,
+      姓名: m.姓名 || '',
+      出發地: m.出發地 || '',
+      搭乘車輛ID: m.搭乘車輛ID || '',
+      角色備註: m.角色備註 || '',
+      手機: m.手機 || '',
+      身分證字號: m.身分證字號 || '',
+      緊急聯絡人: m.緊急聯絡人 || '',
+      緊急聯絡人關係: m.緊急聯絡人關係 || '',
+      緊急連絡人手機: m.緊急連絡人手機 || '',
     });
     setMemberModalOpen(true);
   }
@@ -222,6 +247,11 @@ export function TripTab() {
     mutateRecord('人員', editingMemberId ? 'patch' : 'upsert', id, {
       ...memberDraft,
       姓名: memberDraft.姓名.trim(),
+      手機: memberDraft.手機.trim(),
+      身分證字號: memberDraft.身分證字號.trim().toUpperCase(),
+      緊急聯絡人: memberDraft.緊急聯絡人.trim(),
+      緊急聯絡人關係: memberDraft.緊急聯絡人關係.trim(),
+      緊急連絡人手機: memberDraft.緊急連絡人手機.trim(),
     });
     setMemberModalOpen(false);
     showToast(editingMemberId ? '已更新隊員資料' : '已新增隊員');
@@ -667,50 +697,114 @@ export function TripTab() {
                 有 {unassignedMembers.length} 位隊員尚未指派搭乘車輛
               </div>
             )}
-            {members.map((m) => (
-              <div
-                key={m.人員ID}
-                className="flex items-center justify-between gap-3 px-4 py-3"
-              >
-                <div className="min-w-0 space-y-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <MemberBadge
-                      memberId={m.人員ID}
-                      members={members}
-                      vehicles={vehicles}
-                      showCarName
-                      size="md"
-                    />
-                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                      {m.人員ID} · {m.出發地 || '未填出發地'}
-                    </span>
-                  </div>
-                  {(m.角色備註 || m.Email) && (
-                    <div className="text-xs text-slate-600 dark:text-slate-300 truncate">
-                      {[m.角色備註, m.Email].filter(Boolean).join(' ｜ ')}
+            {members.map((m) => {
+              const idVisible = Boolean(revealedIds[m.人員ID]);
+              return (
+                <div
+                  key={m.人員ID}
+                  className="flex items-start justify-between gap-3 px-4 py-3"
+                >
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <MemberBadge
+                        memberId={m.人員ID}
+                        members={members}
+                        vehicles={vehicles}
+                        showCarName
+                        size="md"
+                      />
+                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                        {m.人員ID} · {m.出發地 || '未填出發地'}
+                      </span>
                     </div>
-                  )}
+
+                    {m.角色備註 && (
+                      <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        {m.角色備註}
+                      </div>
+                    )}
+
+                    {/* 手機與身分證字號 */}
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+                      {m.手機 ? (
+                        <a
+                          href={`tel:${m.手機.replace(/[^0-9+]/g, '')}`}
+                          className="inline-flex items-center gap-1 font-bold text-sky-700 dark:text-sky-300 hover:underline"
+                        >
+                          <Phone className="h-3.5 w-3.5" />
+                          {m.手機}
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 text-slate-400">
+                          <Phone className="h-3.5 w-3.5" />
+                          未填手機
+                        </span>
+                      )}
+
+                      {m.身分證字號 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRevealedIds((prev) => ({
+                              ...prev,
+                              [m.人員ID]: !prev[m.人員ID],
+                            }))
+                          }
+                          className="inline-flex items-center gap-1 rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200"
+                          title="點擊顯示／遮罩完整身分證字號"
+                        >
+                          <IdCard className="h-3.5 w-3.5 text-slate-500" />
+                          <span>{idVisible ? m.身分證字號 : maskIdNumber(m.身分證字號)}</span>
+                          {idVisible ? (
+                            <EyeOff className="h-3 w-3 opacity-70" />
+                          ) : (
+                            <Eye className="h-3 w-3 opacity-70" />
+                          )}
+                        </button>
+                      )}
+                    </div>
+
+                    {/* 緊急聯絡人 */}
+                    {(m.緊急聯絡人 || m.緊急連絡人手機) && (
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg bg-rose-50/80 dark:bg-rose-950/35 border border-rose-200/80 dark:border-rose-800/60 px-2.5 py-1 text-xs text-rose-900 dark:text-rose-200">
+                        <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-rose-600 dark:text-rose-400" />
+                        <span className="font-bold">
+                          緊急聯絡：{m.緊急聯絡人 || '未填'}
+                          {m.緊急聯絡人關係 ? `（${m.緊急聯絡人關係}）` : ''}
+                        </span>
+                        {m.緊急連絡人手機 && (
+                          <a
+                            href={`tel:${m.緊急連絡人手機.replace(/[^0-9+]/g, '')}`}
+                            className="font-extrabold underline"
+                          >
+                            {m.緊急連絡人手機}
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-1">
+                    <button
+                      type="button"
+                      onClick={() => openEditMember(m)}
+                      className="rounded-xl border border-slate-200 dark:border-slate-700 p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      aria-label={`編輯${m.姓名}`}
+                    >
+                      <Edit3 className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => deleteMember(m)}
+                      className="rounded-xl border border-slate-200 dark:border-slate-700 p-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                      aria-label={`移除${m.姓名}`}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
-                <div className="flex shrink-0 items-center gap-1">
-                  <button
-                    type="button"
-                    onClick={() => openEditMember(m)}
-                    className="rounded-xl border border-slate-200 dark:border-slate-700 p-2 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-                    aria-label={`編輯${m.姓名}`}
-                  >
-                    <Edit3 className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => deleteMember(m)}
-                    className="rounded-xl border border-slate-200 dark:border-slate-700 p-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
-                    aria-label={`移除${m.姓名}`}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>
@@ -978,17 +1072,86 @@ export function TripTab() {
                 />
               </div>
 
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                  Email
-                </label>
-                <input
-                  type="email"
-                  value={memberDraft.Email}
-                  onChange={(e) => setMemberDraft({ ...memberDraft, Email: e.target.value })}
-                  placeholder="name@example.com"
-                  className="input-field text-sm"
-                />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                    手機
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    value={memberDraft.手機}
+                    onChange={(e) => setMemberDraft({ ...memberDraft, 手機: e.target.value })}
+                    placeholder="0912-345-678"
+                    className="input-field text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                    身分證字號
+                  </label>
+                  <input
+                    type="text"
+                    autoCapitalize="characters"
+                    value={memberDraft.身分證字號}
+                    onChange={(e) =>
+                      setMemberDraft({ ...memberDraft, 身分證字號: e.target.value.toUpperCase() })
+                    }
+                    placeholder="A123456789"
+                    className="input-field text-sm font-mono uppercase"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/50 dark:bg-rose-950/20 p-3 space-y-2.5">
+                <div className="text-xs font-extrabold text-rose-800 dark:text-rose-300">
+                  緊急聯絡人資訊（入園／投保／山難留守用）
+                </div>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                      緊急聯絡人
+                    </label>
+                    <input
+                      type="text"
+                      value={memberDraft.緊急聯絡人}
+                      onChange={(e) =>
+                        setMemberDraft({ ...memberDraft, 緊急聯絡人: e.target.value })
+                      }
+                      placeholder="例：王大明"
+                      className="input-field text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                      緊急聯絡人關係
+                    </label>
+                    <input
+                      type="text"
+                      value={memberDraft.緊急聯絡人關係}
+                      onChange={(e) =>
+                        setMemberDraft({ ...memberDraft, 緊急聯絡人關係: e.target.value })
+                      }
+                      placeholder="例：配偶／父親"
+                      className="input-field text-sm"
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                    緊急連絡人手機
+                  </label>
+                  <input
+                    type="tel"
+                    inputMode="tel"
+                    value={memberDraft.緊急連絡人手機}
+                    onChange={(e) =>
+                      setMemberDraft({ ...memberDraft, 緊急連絡人手機: e.target.value })
+                    }
+                    placeholder="0987-654-321"
+                    className="input-field text-sm"
+                  />
+                </div>
               </div>
 
               <div className="flex gap-2 pt-2">

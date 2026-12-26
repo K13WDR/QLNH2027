@@ -43,7 +43,11 @@ export interface Member {
   出發地: string;
   搭乘車輛ID: string;
   角色備註: string;
-  Email: string;
+  手機: string;
+  身分證字號: string;
+  緊急聯絡人: string;
+  緊急聯絡人關係: string;
+  緊急連絡人手機: string;
 }
 
 export interface GroupGear {
