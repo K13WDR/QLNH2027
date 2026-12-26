@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+}
+
+@layer components {
+  /* 清楚區隔「可互動輸入／勾選區」與「自動計算唯讀區」 */
+  .editable-surface {
+    @apply bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-xl shadow-sm;
+  }
+
+  .readonly-surface {
+    @apply bg-slate-100/90 dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-700/90 rounded-xl;
+  }
+
+  .input-field {
+    @apply w-full rounded-lg border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-3 py-2.5 text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:border-sky-600 dark:focus:border-sky-400 focus:outline-none transition-colors;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-slate-900 dark:bg-sky-500 px-4 py-3 text-base font-bold text-white dark:text-slate-950 shadow-sm active:scale-[0.98] hover:bg-slate-800 dark:hover:bg-sky-400 disabled:opacity-50 transition-all;
+  }
+
+  .btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-slate-100 active:scale-[0.98] hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 transition-all;
+  }
+}
+
+/* 隱藏水平捲動條但保留手勢滑動 */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

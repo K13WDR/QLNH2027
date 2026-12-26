@@ -1,0 +1,133 @@
+export type SheetName =
+  | '行程資訊'
+  | '車輛'
+  | '人員'
+  | '團體裝備'
+  | '個人裝備目錄'
+  | '個人裝備填寫'
+  | '分帳明細';
+
+export type WritableSheetName = Exclude<SheetName, '個人裝備目錄'>;
+
+export type CarColorTag = '藍' | '綠' | '橘' | '紫' | '粉' | '青';
+
+export type SplitMethod = '全體均分' | '指定分攤';
+
+export interface TripInfo {
+  行程ID: string;
+  行程名稱: string;
+  出發日期: string;
+  結束日期: string;
+  天數: number;
+  總集合地點: string;
+  緊急聯絡人: string;
+  備註: string;
+}
+
+export interface Vehicle {
+  車輛ID: string;
+  車輛名稱: string;
+  色系標籤: CarColorTag | string;
+  集合出發地點: string;
+  主駕駛ID: string;
+  副駕駛ID: string;
+  座位上限: number;
+  油錢過路停車總計: number;
+  備註: string;
+}
+
+export interface Member {
+  人員ID: string;
+  姓名: string;
+  出發地: string;
+  搭乘車輛ID: string;
+  角色備註: string;
+  Email: string;
+}
+
+export interface GroupGear {
+  公裝ID: string;
+  分類: string;
+  裝備項目: string;
+  雪季必備: boolean;
+  需求數量: number;
+  規格備註: string;
+  裝備負責人ID: string;
+  攜帶車輛ID: string;
+  攜帶狀態: string;
+  已帶出: boolean;
+  已帶回: boolean;
+}
+
+export interface PersonalGearCatalogItem {
+  目錄ID: string;
+  分類: string;
+  裝備項目: string;
+  雪季必備: boolean;
+  預設規格備註: string;
+}
+
+export interface PersonalGearEntry {
+  紀錄ID: string;
+  人員ID: string;
+  目錄ID: string;
+  主裝備: string;
+  備用裝備: string;
+  已打包確認: boolean;
+  備註: string;
+}
+
+export interface Expense {
+  帳目ID: string;
+  日期: string;
+  代付者ID: string;
+  項目名稱: string;
+  費用類別: string;
+  金額: number;
+  分攤方式: SplitMethod;
+  指定分攤人員ID清單: string; // 以 " , " 分隔，例如 "M01 , M02"
+  備註: string;
+}
+
+export interface AllSheetsData {
+  行程資訊: TripInfo[];
+  車輛: Vehicle[];
+  人員: Member[];
+  團體裝備: GroupGear[];
+  個人裝備目錄: PersonalGearCatalogItem[];
+  個人裝備填寫: PersonalGearEntry[];
+  分帳明細: Expense[];
+}
+
+export type SyncAction = 'upsert' | 'patch' | 'delete';
+
+export interface SyncOperation {
+  opId: string;
+  sheet: WritableSheetName;
+  op: SyncAction;
+  keyValue: string;
+  data?: Record<string, unknown>;
+  createdAt: number;
+}
+
+export const PRIMARY_KEYS: Record<SheetName, string> = {
+  行程資訊: '行程ID',
+  車輛: '車輛ID',
+  人員: '人員ID',
+  團體裝備: '公裝ID',
+  個人裝備目錄: '目錄ID',
+  個人裝備填寫: '紀錄ID',
+  分帳明細: '帳目ID',
+};
+
+export const ALL_SHEET_NAMES: SheetName[] = [
+  '行程資訊',
+  '車輛',
+  '人員',
+  '團體裝備',
+  '個人裝備目錄',
+  '個人裝備填寫',
+  '分帳明細',
+];
+
+export type TabKey = 'trip' | 'personal' | 'group' | 'split';

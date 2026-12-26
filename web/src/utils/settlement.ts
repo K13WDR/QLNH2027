@@ -1,0 +1,310 @@
+import type { Expense, Member, Vehicle } from '../types/schema';
+
+export interface AutoCarExpense {
+  id: string;
+  vehicleId: string;
+  vehicleName: string;
+  colorTag: string;
+  payerId: string;
+  amount: number;
+  participantIds: string[];
+  perPerson: number;
+}
+
+export interface MemberSettlement {
+  memberId: string;
+  name: string;
+  vehicleId: string;
+  totalPaid: number;
+  totalOwed: number;
+  exactOwed: number;
+  net: number; // > 0 應收款，< 0 應付款
+}
+
+export interface TransferSuggestion {
+  id: string;
+  fromMemberId: string;
+  toMemberId: string;
+  amount: number;
+}
+
+export interface SettlementResult {
+  autoCarExpenses: AutoCarExpense[];
+  memberSummaries: MemberSettlement[];
+  transfers: TransferSuggestion[];
+  totalExpenseAmount: number;
+  totalCarFareAmount: number;
+  grandTotal: number;
+  netChecksum: number; // 驗算總和，恆為 0
+  warnings: string[];
+}
+
+/**
+ * 解析以 " , "（或逗號）分隔的人員 ID 清單
+ */
+export function parseSplitMemberIds(raw: string): string[] {
+  if (!raw) return [];
+  const seen = new Set<string>();
+  const list: string[] = [];
+  for (const part of raw.split(',')) {
+    const trimmed = part.trim();
+    if (trimmed && !seen.has(trimmed)) {
+      seen.add(trimmed);
+      list.push(trimmed);
+    }
+  }
+  return list;
+}
+
+/**
+ * 依規格序列化指定分攤人員 ID 清單：以 " , " 分隔（例："M01 , M02"）
+ */
+export function formatSplitMemberIds(ids: string[]): string {
+  const unique = Array.from(new Set(ids.map((s) => s.trim()).filter(Boolean)));
+  return unique.join(' , ');
+}
+
+/**
+ * 最大餘額法（Hamilton Method）：將精確應攤小數分配為整數元，
+ * 確保所有人的 totalOwed 總和嚴格等於 grandTotal，進而保證淨額總和必為 0。
+ */
+function roundToExactTotal(
+  entries: Array<{ id: string; exact: number }>,
+  targetTotal: number,
+): Map<string, number> {
+  const result = new Map<string, number>();
+  if (entries.length === 0) return result;
+
+  const floors = entries.map((e) => {
+    const floored = Math.floor(e.exact);
+    return {
+      id: e.id,
+      floored,
+      remainder: e.exact - floored,
+    };
+  });
+
+  const floorSum = floors.reduce((sum, item) => sum + item.floored, 0);
+  let diff = Math.round(targetTotal) - floorSum;
+
+  // 依餘數由大到小補 +1（若負值則由小到大減 1），同餘數以 id 穩定排序
+  if (diff > 0) {
+    const sorted = [...floors].sort((a, b) =>
+      b.remainder !== a.remainder ? b.remainder - a.remainder : a.id.localeCompare(b.id),
+    );
+    for (let i = 0; i < sorted.length && diff > 0; i++) {
+      sorted[i].floored += 1;
+      diff -= 1;
+    }
+  } else if (diff < 0) {
+    const sorted = [...floors].sort((a, b) =>
+      a.remainder !== b.remainder ? a.remainder - b.remainder : a.id.localeCompare(b.id),
+    );
+    for (let i = 0; i < sorted.length && diff < 0; i++) {
+      sorted[i].floored -= 1;
+      diff += 1;
+    }
+  }
+
+  for (const item of floors) {
+    result.set(item.id, item.floored);
+  }
+  return result;
+}
+
+/**
+ * 計算整合車資後的個人淨額總表與最少次數轉帳建議（貪婪配對演算法）
+ */
+export function calculateSettlement(
+  members: Member[],
+  vehicles: Vehicle[],
+  expenses: Expense[],
+): SettlementResult {
+  const memberMap = new Map<string, Member>();
+  for (const m of members) {
+    memberMap.set(m.人員ID, m);
+  }
+
+  const paidMap = new Map<string, number>();
+  const exactOwedMap = new Map<string, number>();
+  for (const m of members) {
+    paidMap.set(m.人員ID, 0);
+    exactOwedMap.set(m.人員ID, 0);
+  }
+
+  const warnings: string[] = [];
+  const autoCarExpenses: AutoCarExpense[] = [];
+  let totalCarFareAmount = 0;
+  let totalExpenseAmount = 0;
+
+  // 1. 自動整合每台車的油錢過路停車總計
+  for (const v of vehicles) {
+    const fare = Math.round(Number(v.油錢過路停車總計) || 0);
+    if (fare <= 0) continue;
+
+    const passengers = members.filter((m) => m.搭乘車輛ID === v.車輛ID);
+    const hasValidDriver = Boolean(v.主駕駛ID && memberMap.has(v.主駕駛ID));
+
+    if (!hasValidDriver) {
+      warnings.push(`車輛「${v.車輛名稱}」有車資 $${fare.toLocaleString()}，但尚未指定有效主駕駛，暫未計入分帳。`);
+      continue;
+    }
+    if (passengers.length === 0) {
+      warnings.push(`車輛「${v.車輛名稱}」有車資 $${fare.toLocaleString()}，但目前無搭乘人員，暫未計入分帳。`);
+      continue;
+    }
+
+    const participantIds = passengers.map((p) => p.人員ID);
+    const share = fare / participantIds.length;
+
+    paidMap.set(v.主駕駛ID, (paidMap.get(v.主駕駛ID) || 0) + fare);
+    for (const pid of participantIds) {
+      exactOwedMap.set(pid, (exactOwedMap.get(pid) || 0) + share);
+    }
+
+    totalCarFareAmount += fare;
+    autoCarExpenses.push({
+      id: `AUTO_CAR_${v.車輛ID}`,
+      vehicleId: v.車輛ID,
+      vehicleName: v.車輛名稱,
+      colorTag: v.色系標籤,
+      payerId: v.主駕駛ID,
+      amount: fare,
+      participantIds,
+      perPerson: Math.round(share),
+    });
+  }
+
+  // 2. 計算一般分帳明細
+  for (const exp of expenses) {
+    const amount = Math.round(Number(exp.金額) || 0);
+    if (amount <= 0) continue;
+
+    if (!exp.代付者ID || !memberMap.has(exp.代付者ID)) {
+      warnings.push(`帳目「${exp.項目名稱}」的代付者不存在，暫未計入結算。`);
+      continue;
+    }
+
+    let participants: string[];
+    if (exp.分攤方式 === '指定分攤') {
+      participants = parseSplitMemberIds(exp.指定分攤人員ID清單).filter((id) =>
+        memberMap.has(id),
+      );
+    } else {
+      participants = members.map((m) => m.人員ID);
+    }
+
+    if (participants.length === 0) {
+      warnings.push(`帳目「${exp.項目名稱}」未指定任何有效分攤隊員，暫未計入結算。`);
+      continue;
+    }
+
+    const share = amount / participants.length;
+    paidMap.set(exp.代付者ID, (paidMap.get(exp.代付者ID) || 0) + amount);
+    for (const pid of participants) {
+      exactOwedMap.set(pid, (exactOwedMap.get(pid) || 0) + share);
+    }
+    totalExpenseAmount += amount;
+  }
+
+  const grandTotal = totalCarFareAmount + totalExpenseAmount;
+
+  // 3. 以最大餘額法將總應攤正規化為整數元，確保 sum(paid) === sum(owed) === grandTotal 且 sum(net) === 0
+  const roundedOwedMap = roundToExactTotal(
+    members.map((m) => ({
+      id: m.人員ID,
+      exact: exactOwedMap.get(m.人員ID) || 0,
+    })),
+    grandTotal,
+  );
+
+  const memberSummaries: MemberSettlement[] = members.map((m) => {
+    const totalPaid = paidMap.get(m.人員ID) || 0;
+    const totalOwed = roundedOwedMap.get(m.人員ID) || 0;
+    const exactOwed = exactOwedMap.get(m.人員ID) || 0;
+    return {
+      memberId: m.人員ID,
+      name: m.姓名,
+      vehicleId: m.搭乘車輛ID,
+      totalPaid,
+      totalOwed,
+      exactOwed,
+      net: totalPaid - totalOwed,
+    };
+  });
+
+  const netChecksum = memberSummaries.reduce((acc, row) => acc + row.net, 0);
+
+  // 4. 貪婪配對演算法：計算最少筆數轉帳清單
+  const creditors = memberSummaries
+    .filter((s) => s.net > 0)
+    .map((s) => ({ memberId: s.memberId, remaining: s.net }));
+  const debtors = memberSummaries
+    .filter((s) => s.net < 0)
+    .map((s) => ({ memberId: s.memberId, remaining: -s.net }));
+
+  const transfers: TransferSuggestion[] = [];
+
+  while (creditors.length > 0 && debtors.length > 0) {
+    // 先嘗試尋找金額完全相等的配對（可進一步減少轉帳次數），否則取最大債權與最大債務
+    let cIdx = 0;
+    let dIdx = 0;
+    let foundExact = false;
+
+    for (let i = 0; i < debtors.length && !foundExact; i++) {
+      for (let j = 0; j < creditors.length; j++) {
+        if (debtors[i].remaining === creditors[j].remaining) {
+          dIdx = i;
+          cIdx = j;
+          foundExact = true;
+          break;
+        }
+      }
+    }
+
+    if (!foundExact) {
+      creditors.sort((a, b) =>
+        b.remaining !== a.remaining
+          ? b.remaining - a.remaining
+          : a.memberId.localeCompare(b.memberId),
+      );
+      debtors.sort((a, b) =>
+        b.remaining !== a.remaining
+          ? b.remaining - a.remaining
+          : a.memberId.localeCompare(b.memberId),
+      );
+      cIdx = 0;
+      dIdx = 0;
+    }
+
+    const creditor = creditors[cIdx];
+    const debtor = debtors[dIdx];
+    const amount = Math.min(creditor.remaining, debtor.remaining);
+
+    if (amount > 0) {
+      transfers.push({
+        id: `${debtor.memberId}->${creditor.memberId}:${amount}`,
+        fromMemberId: debtor.memberId,
+        toMemberId: creditor.memberId,
+        amount,
+      });
+    }
+
+    creditor.remaining -= amount;
+    debtor.remaining -= amount;
+
+    if (creditor.remaining <= 0) creditors.splice(cIdx, 1);
+    if (debtor.remaining <= 0) debtors.splice(dIdx, 1);
+  }
+
+  return {
+    autoCarExpenses,
+    memberSummaries,
+    transfers,
+    totalExpenseAmount,
+    totalCarFareAmount,
+    grandTotal,
+    netChecksum,
+    warnings,
+  };
+}

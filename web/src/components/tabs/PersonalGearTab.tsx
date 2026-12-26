@@ -1,0 +1,729 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Eye,
+  Filter,
+  Search,
+  Snowflake,
+  UserCheck,
+  Users,
+} from 'lucide-react';
+import { getCarPalette } from '../../constants/colors';
+import { useApp } from '../../context/AppContext';
+import type { PersonalGearCatalogItem, PersonalGearEntry } from '../../types/schema';
+import { MemberBadge } from '../layout/MemberBadge';
+
+type FilterMode = 'all' | 'snow' | 'unpacked';
+
+interface GearRowEditorProps {
+  item: PersonalGearCatalogItem;
+  entry?: PersonalGearEntry;
+  memberId: string;
+  onSaveField: (
+    catalogId: string,
+    field: '主裝備' | '備用裝備' | '已打包確認' | '備註',
+    value: string | boolean,
+  ) => void;
+}
+
+function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProps) {
+  const [primaryText, setPrimaryText] = useState(entry?.主裝備 || '');
+  const [backupText, setBackupText] = useState(entry?.備用裝備 || '');
+  const [noteText, setNoteText] = useState(entry?.備註 || '');
+  const [showNote, setShowNote] = useState(Boolean(entry?.備註));
+
+  const primaryTimer = useRef<number | null>(null);
+  const backupTimer = useRef<number | null>(null);
+  const noteTimer = useRef<number | null>(null);
+
+  // 切換隊員或同步回傳更新時同步本地輸入值
+  useEffect(() => {
+    setPrimaryText(entry?.主裝備 || '');
+    setBackupText(entry?.備用裝備 || '');
+    setNoteText(entry?.備註 || '');
+    setShowNote(Boolean(entry?.備註));
+  }, [memberId, entry?.主裝備, entry?.備用裝備, entry?.備註]);
+
+  useEffect(() => {
+    return () => {
+      if (primaryTimer.current) window.clearTimeout(primaryTimer.current);
+      if (backupTimer.current) window.clearTimeout(backupTimer.current);
+      if (noteTimer.current) window.clearTimeout(noteTimer.current);
+    };
+  }, []);
+
+  const packed = Boolean(entry?.已打包確認);
+
+  function scheduleSave(
+    timerRef: React.MutableRefObject<number | null>,
+    field: '主裝備' | '備用裝備' | '備註',
+    value: string,
+  ) {
+    if (timerRef.current) window.clearTimeout(timerRef.current);
+    timerRef.current = window.setTimeout(() => {
+      onSaveField(item.目錄ID, field, value);
+    }, 380);
+  }
+
+  function flushSave(
+    timerRef: React.MutableRefObject<number | null>,
+    field: '主裝備' | '備用裝備' | '備註',
+    value: string,
+    prevVal: string,
+  ) {
+    if (timerRef.current) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    if (value !== prevVal) {
+      onSaveField(item.目錄ID, field, value);
+    }
+  }
+
+  return (
+    <div
+      className={`rounded-xl border-2 p-3 transition-colors ${
+        packed
+          ? 'border-emerald-400/80 dark:border-emerald-600/80 bg-emerald-50/50 dark:bg-emerald-950/25'
+          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+      }`}
+    >
+      {/* 上排：品項標題 + 大按鈕「已打包確認」 */}
+      <div className="flex items-start justify-between gap-2.5">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-bold text-slate-400 dark:text-slate-500">
+              {item.目錄ID}
+            </span>
+            {item.雪季必備 && (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 dark:bg-sky-900/70 px-2 py-0.5 text-[11px] font-extrabold text-sky-800 dark:text-sky-200">
+                <Snowflake className="h-3 w-3" />
+                雪季必備
+              </span>
+            )}
+            <h4 className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug">
+              {item.裝備項目}
+            </h4>
+          </div>
+          {item.預設規格備註 && (
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              {item.預設規格備註}
+            </p>
+          )}
+        </div>
+
+        {/* 大觸控核取按鈕 */}
+        <button
+          type="button"
+          onClick={() => onSaveField(item.目錄ID, '已打包確認', !packed)}
+          className={`flex shrink-0 items-center gap-1.5 rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-all active:scale-95 ${
+            packed
+              ? 'border-emerald-600 bg-emerald-600 text-white dark:border-emerald-400 dark:bg-emerald-500 dark:text-slate-950 shadow-sm'
+              : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+          }`}
+          aria-pressed={packed}
+        >
+          <span
+            className={`flex h-4 w-4 items-center justify-center rounded border ${
+              packed
+                ? 'border-white/70 bg-white/20'
+                : 'border-slate-400 dark:border-slate-500'
+            }`}
+          >
+            {packed && <Check className="h-3 w-3 stroke-[3]" />}
+          </span>
+          <span>{packed ? '已打包' : '未打包'}</span>
+        </button>
+      </div>
+
+      {/* 下排：雙欄位輸入框（主裝備 + 備用裝備） */}
+      <div className="mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <div>
+          <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-300">
+            主裝備
+          </label>
+          <input
+            type="text"
+            value={primaryText}
+            onChange={(e) => {
+              const v = e.target.value;
+              setPrimaryText(v);
+              scheduleSave(primaryTimer, '主裝備', v);
+            }}
+            onBlur={() => flushSave(primaryTimer, '主裝備', primaryText, entry?.主裝備 || '')}
+            placeholder="輸入型號、規格或品牌..."
+            className="input-field py-2 text-sm"
+          />
+        </div>
+        <div>
+          <label className="mb-1 block text-[11px] font-bold text-slate-600 dark:text-slate-300">
+            備用裝備
+          </label>
+          <input
+            type="text"
+            value={backupText}
+            onChange={(e) => {
+              const v = e.target.value;
+              setBackupText(v);
+              scheduleSave(backupTimer, '備用裝備', v);
+            }}
+            onBlur={() => flushSave(backupTimer, '備用裝備', backupText, entry?.備用裝備 || '')}
+            placeholder="備援品項或零件（選填）"
+            className="input-field py-2 text-sm"
+          />
+        </div>
+      </div>
+
+      {/* 可展開備註 */}
+      <div className="mt-2">
+        {showNote ? (
+          <input
+            type="text"
+            value={noteText}
+            onChange={(e) => {
+              const v = e.target.value;
+              setNoteText(v);
+              scheduleSave(noteTimer, '備註', v);
+            }}
+            onBlur={() => flushSave(noteTimer, '備註', noteText, entry?.備註 || '')}
+            placeholder="填寫待辦提醒（如：租借、待換電池）..."
+            className="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-950 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-200 focus:border-sky-500 focus:outline-none"
+          />
+        ) : (
+          <button
+            type="button"
+            onClick={() => setShowNote(true)}
+            className="text-[11px] font-semibold text-slate-400 hover:text-sky-600 dark:hover:text-sky-400"
+          >
+            + 新增個人備註
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function PersonalGearTab() {
+  const { data, myMemberId, setMyMemberId, mutateRecord, showToast } = useApp();
+  const members = data.人員;
+  const vehicles = data.車輛;
+  const catalog = data.個人裝備目錄;
+  const entries = data.個人裝備填寫;
+
+  const [viewMode, setViewMode] = useState<'member' | 'leader'>('member');
+  const [selectedMemberId, setSelectedMemberId] = useState<string>(
+    myMemberId || members[0]?.人員ID || '',
+  );
+  const [filterMode, setFilterMode] = useState<FilterMode>('all');
+  const [searchTerm, setSearchTerm] = useState('');
+  const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
+  const [leaderCatalogId, setLeaderCatalogId] = useState<string>('');
+
+  // 若目前選取的隊員不存在（例如剛載入或被刪除），自動對齊首位隊員
+  useEffect(() => {
+    if (members.length === 0) return;
+    if (!selectedMemberId || !members.some((m) => m.人員ID === selectedMemberId)) {
+      setSelectedMemberId(myMemberId || members[0].人員ID);
+    }
+  }, [members, myMemberId, selectedMemberId]);
+
+  // 領隊模式預設選第一項雪季必備裝備（如冰爪）
+  useEffect(() => {
+    if (catalog.length > 0 && !leaderCatalogId) {
+      const firstSnow = catalog.find((c) => c.雪季必備) || catalog[0];
+      setLeaderCatalogId(firstSnow.目錄ID);
+    }
+  }, [catalog, leaderCatalogId]);
+
+  // 建索引：(人員ID + 目錄ID) -> PersonalGearEntry
+  const entryLookup = useMemo(() => {
+    const map = new Map<string, PersonalGearEntry>();
+    for (const row of entries) {
+      map.set(`${row.人員ID}__${row.目錄ID}`, row);
+    }
+    return map;
+  }, [entries]);
+
+  const activeMember = members.find((m) => m.人員ID === selectedMemberId);
+  const activeVehicle = vehicles.find((v) => v.車輛ID === activeMember?.搭乘車輛ID);
+  const activePalette = getCarPalette(activeVehicle?.色系標籤);
+
+  // 計算當前隊員完成度
+  const stats = useMemo(() => {
+    let packedAll = 0;
+    let filledAll = 0;
+    let snowTotal = 0;
+    let snowPacked = 0;
+
+    for (const item of catalog) {
+      const entry = entryLookup.get(`${selectedMemberId}__${item.目錄ID}`);
+      const isPacked = Boolean(entry?.已打包確認);
+      const isFilled = Boolean(entry?.主裝備?.trim() || entry?.備用裝備?.trim());
+      if (isPacked) packedAll++;
+      if (isFilled) filledAll++;
+      if (item.雪季必備) {
+        snowTotal++;
+        if (isPacked) snowPacked++;
+      }
+    }
+    return {
+      total: catalog.length,
+      packedAll,
+      filledAll,
+      snowTotal,
+      snowPacked,
+    };
+  }, [catalog, entryLookup, selectedMemberId]);
+
+  // 篩選並依分類分群
+  const groupedCatalog = useMemo(() => {
+    const keyword = searchTerm.trim().toLowerCase();
+    const groups = new Map<string, PersonalGearCatalogItem[]>();
+
+    for (const item of catalog) {
+      const entry = entryLookup.get(`${selectedMemberId}__${item.目錄ID}`);
+      if (filterMode === 'snow' && !item.雪季必備) continue;
+      if (filterMode === 'unpacked' && entry?.已打包確認) continue;
+      if (keyword) {
+        const hay = `${item.目錄ID} ${item.分類} ${item.裝備項目} ${item.預設規格備註} ${entry?.主裝備 || ''} ${entry?.備用裝備 || ''}`.toLowerCase();
+        if (!hay.includes(keyword)) continue;
+      }
+
+      if (!groups.has(item.分類)) groups.set(item.分類, []);
+      groups.get(item.分類)!.push(item);
+    }
+
+    return Array.from(groups.entries());
+  }, [catalog, entryLookup, selectedMemberId, filterMode, searchTerm]);
+
+  function handleSaveField(
+    catalogId: string,
+    field: '主裝備' | '備用裝備' | '已打包確認' | '備註',
+    value: string | boolean,
+  ) {
+    if (!selectedMemberId) return;
+    const existing = entryLookup.get(`${selectedMemberId}__${catalogId}`);
+    const recordId = existing?.紀錄ID || `${selectedMemberId}_${catalogId}`;
+
+    // 若原本不存在則送出人員ID + 目錄ID + 本次修改欄位（upsert）；已存在則只 patch 單一欄位
+    if (existing) {
+      mutateRecord('個人裝備填寫', 'patch', recordId, {
+        [field]: value,
+      });
+    } else {
+      mutateRecord('個人裝備填寫', 'upsert', recordId, {
+        人員ID: selectedMemberId,
+        目錄ID: catalogId,
+        主裝備: field === '主裝備' ? value : '',
+        備用裝備: field === '備用裝備' ? value : '',
+        已打包確認: field === '已打包確認' ? value : false,
+        備註: field === '備註' ? value : '',
+      });
+    }
+  }
+
+  // 領隊模式快捷關鍵裝備（挑選前 8 項雪季必備或含關鍵字者）
+  const quickKeyItems = useMemo(() => {
+    const keywords = ['冰爪', '冰斧', '頭盔', '睡袋', '雪鏡', '羽絨', '頭燈', '急救'];
+    const picked: PersonalGearCatalogItem[] = [];
+    for (const kw of keywords) {
+      const found = catalog.find(
+        (c) => c.裝備項目.includes(kw) && !picked.some((p) => p.目錄ID === c.目錄ID),
+      );
+      if (found) picked.push(found);
+    }
+    if (picked.length < 6) {
+      for (const c of catalog) {
+        if (c.雪季必備 && !picked.some((p) => p.目錄ID === c.目錄ID)) {
+          picked.push(c);
+          if (picked.length >= 8) break;
+        }
+      }
+    }
+    return picked;
+  }, [catalog]);
+
+  const activeLeaderItem = catalog.find((c) => c.目錄ID === leaderCatalogId);
+
+  return (
+    <div className="space-y-4">
+      {/* 頂部模式切換：個人填寫 vs 領隊檢視 */}
+      <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-200/80 dark:bg-slate-800/80 p-1">
+        <button
+          type="button"
+          onClick={() => setViewMode('member')}
+          className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-extrabold transition-all ${
+            viewMode === 'member'
+              ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-sky-300 shadow-sm'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          <UserCheck className="h-4 w-4" />
+          個人裝備填寫
+        </button>
+        <button
+          type="button"
+          onClick={() => setViewMode('leader')}
+          className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-extrabold transition-all ${
+            viewMode === 'leader'
+              ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-sky-300 shadow-sm'
+              : 'text-slate-600 dark:text-slate-400'
+          }`}
+        >
+          <Eye className="h-4 w-4" />
+          領隊橫向檢視
+        </button>
+      </div>
+
+      {viewMode === 'member' ? (
+        <>
+          {/* 隊員切換器 + 記住「我是誰」 */}
+          <section className={`rounded-2xl border-2 p-3.5 space-y-3 ${activePalette.cardBg} ${activePalette.cardBorder}`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                目前填寫隊員
+              </span>
+              {selectedMemberId && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMyMemberId(selectedMemberId);
+                    showToast(`已記住「${activeMember?.姓名}」為本機預設隊員`);
+                  }}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-extrabold transition-colors ${
+                    myMemberId === selectedMemberId
+                      ? 'bg-emerald-600 text-white dark:bg-emerald-500 dark:text-slate-950'
+                      : 'bg-white/80 dark:bg-slate-900/80 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-600'
+                  }`}
+                >
+                  {myMemberId === selectedMemberId ? '✓ 這是我的清單' : '設為我自己'}
+                </button>
+              )}
+            </div>
+
+            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+              {members.map((m) => {
+                const v = vehicles.find((car) => car.車輛ID === m.搭乘車輛ID);
+                const p = getCarPalette(v?.色系標籤);
+                const selected = m.人員ID === selectedMemberId;
+                return (
+                  <button
+                    key={m.人員ID}
+                    type="button"
+                    onClick={() => setSelectedMemberId(m.人員ID)}
+                    className={`flex shrink-0 items-center gap-1.5 rounded-xl border-2 px-3 py-2 text-sm font-extrabold transition-all active:scale-95 ${
+                      selected
+                        ? `${p.pillActive} border-transparent shadow-sm`
+                        : 'border-white/70 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 text-slate-800 dark:text-slate-200'
+                    }`}
+                  >
+                    <span
+                      className="h-2.5 w-2.5 rounded-full"
+                      style={{
+                        backgroundColor: selected ? 'currentColor' : p.swatchHex,
+                      }}
+                    />
+                    <span>{m.姓名}</span>
+                    {myMemberId === m.人員ID && (
+                      <span className="text-[10px] opacity-85">(我)</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 自動計算唯讀區：打包完成度 */}
+            <div className="readonly-surface bg-white/80 dark:bg-slate-950/60 p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs font-extrabold">
+                <span className="text-slate-700 dark:text-slate-200">
+                  已打包進度：{stats.packedAll} / {stats.total} 項
+                </span>
+                <span className="text-sky-700 dark:text-sky-300">
+                  ★ 雪季必備 {stats.snowPacked} / {stats.snowTotal}
+                </span>
+              </div>
+              <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${activePalette.progressFill}`}
+                  style={{
+                    width: `${stats.total > 0 ? Math.round((stats.packedAll / stats.total) * 100) : 0}%`,
+                  }}
+                />
+              </div>
+              <div className="flex justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                <span>已填寫裝備名稱：{stats.filledAll} / {stats.total} 項</span>
+                <span>
+                  完成率 {stats.total > 0 ? Math.round((stats.packedAll / stats.total) * 100) : 0}%
+                </span>
+              </div>
+            </div>
+          </section>
+
+          {/* 篩選與搜尋列 */}
+          <section className="space-y-2">
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  { key: 'all', label: `全部 (${catalog.length})` },
+                  { key: 'snow', label: `★ 僅看雪季必備 (${stats.snowTotal})` },
+                  { key: 'unpacked', label: `未打包 (${stats.total - stats.packedAll})` },
+                ] as const
+              ).map((btn) => (
+                <button
+                  key={btn.key}
+                  type="button"
+                  onClick={() => setFilterMode(btn.key)}
+                  className={`inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-xs font-extrabold transition-all active:scale-95 ${
+                    filterMode === btn.key
+                      ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950 shadow-sm'
+                      : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  <Filter className="h-3 w-3" />
+                  {btn.label}
+                </button>
+              ))}
+            </div>
+
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+              <input
+                type="search"
+                value={searchTerm}
+                onChange={(e) => setSearchTerm(e.target.value)}
+                placeholder="搜尋裝備名稱、型號或分類..."
+                className="input-field pl-9 py-2 text-sm"
+              />
+            </div>
+          </section>
+
+          {/* 依分類摺疊顯示 60 項裝備 */}
+          <div className="space-y-3">
+            {groupedCatalog.length === 0 ? (
+              <div className="readonly-surface p-8 text-center text-sm font-semibold text-slate-500 dark:text-slate-400">
+                符合篩選條件的裝備為 0 項 🎉
+              </div>
+            ) : (
+              groupedCatalog.map(([category, items]) => {
+                const isCollapsed = Boolean(collapsedCategories[category]);
+                const packedInCat = items.filter(
+                  (it) => entryLookup.get(`${selectedMemberId}__${it.目錄ID}`)?.已打包確認,
+                ).length;
+
+                return (
+                  <section
+                    key={category}
+                    className="overflow-hidden rounded-2xl border border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/50"
+                  >
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setCollapsedCategories((prev) => ({
+                          ...prev,
+                          [category]: !prev[category],
+                        }))
+                      }
+                      className="flex w-full items-center justify-between bg-white dark:bg-slate-900 px-4 py-3 text-left border-b border-slate-200 dark:border-slate-800"
+                    >
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-extrabold text-slate-900 dark:text-white">
+                          {category}
+                        </span>
+                        <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+                          {packedInCat} / {items.length}
+                        </span>
+                      </div>
+                      {isCollapsed ? (
+                        <ChevronDown className="h-4 w-4 text-slate-500" />
+                      ) : (
+                        <ChevronUp className="h-4 w-4 text-slate-500" />
+                      )}
+                    </button>
+
+                    {!isCollapsed && (
+                      <div className="space-y-2.5 p-3">
+                        {items.map((item) => (
+                          <GearRowEditor
+                            key={`${selectedMemberId}_${item.目錄ID}`}
+                            item={item}
+                            entry={entryLookup.get(`${selectedMemberId}__${item.目錄ID}`)}
+                            memberId={selectedMemberId}
+                            onSaveField={handleSaveField}
+                          />
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })
+            )}
+          </div>
+        </>
+      ) : (
+        /* 領隊橫向檢視模式 */
+        <section className="space-y-4">
+          <div className="editable-surface p-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <Users className="h-5 w-5 text-sky-600 dark:text-sky-400" />
+              <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
+                領隊檢視：全隊單項裝備盤點
+              </h2>
+            </div>
+
+            {/* 快捷關鍵雪季裝備按鈕 */}
+            <div className="flex flex-wrap gap-1.5">
+              {quickKeyItems.map((item) => {
+                const active = item.目錄ID === leaderCatalogId;
+                return (
+                  <button
+                    key={item.目錄ID}
+                    type="button"
+                    onClick={() => setLeaderCatalogId(item.目錄ID)}
+                    className={`rounded-full px-3 py-1.5 text-xs font-extrabold transition-all active:scale-95 ${
+                      active
+                        ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950 shadow-sm'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    {item.裝備項目.split('（')[0]}
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* 全部 60 項完整下拉選單 */}
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-500 dark:text-slate-400">
+                或從全部 {catalog.length} 項裝備中挑選
+              </label>
+              <select
+                value={leaderCatalogId}
+                onChange={(e) => setLeaderCatalogId(e.target.value)}
+                className="input-field text-sm font-bold"
+              >
+                {catalog.map((c) => (
+                  <option key={c.目錄ID} value={c.目錄ID}>
+                    [{c.分類}] {c.雪季必備 ? '★ ' : ''}
+                    {c.裝備項目}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {activeLeaderItem && (
+              <div className="readonly-surface p-3 text-xs space-y-1">
+                <div className="flex items-center justify-between">
+                  <span className="font-extrabold text-slate-900 dark:text-white text-sm">
+                    {activeLeaderItem.裝備項目}
+                  </span>
+                  {activeLeaderItem.雪季必備 && (
+                    <span className="rounded-full bg-sky-100 dark:bg-sky-900/70 px-2 py-0.5 text-[11px] font-bold text-sky-800 dark:text-sky-200">
+                      ★ 雪季必備
+                    </span>
+                  )}
+                </div>
+                {activeLeaderItem.預設規格備註 && (
+                  <div className="text-slate-600 dark:text-slate-300">
+                    規格建議：{activeLeaderItem.預設規格備註}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* 全隊橫向比較列表 */}
+          {activeLeaderItem && (
+            <div className="space-y-2.5">
+              {(() => {
+                const filledCount = members.filter((m) => {
+                  const ent = entryLookup.get(`${m.人員ID}__${activeLeaderItem.目錄ID}`);
+                  return Boolean(ent?.主裝備?.trim() || ent?.備用裝備?.trim());
+                }).length;
+                const packedCount = members.filter((m) =>
+                  Boolean(entryLookup.get(`${m.人員ID}__${activeLeaderItem.目錄ID}`)?.已打包確認),
+                ).length;
+
+                return (
+                  <div className="readonly-surface flex items-center justify-between px-4 py-2.5 text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                    <span>已填寫：{filledCount} / {members.length} 人</span>
+                    <span className="text-emerald-700 dark:text-emerald-300">
+                      已打包確認：{packedCount} / {members.length} 人
+                    </span>
+                  </div>
+                );
+              })()}
+
+              {members.map((m) => {
+                const entry = entryLookup.get(`${m.人員ID}__${activeLeaderItem.目錄ID}`);
+                const hasPrimary = Boolean(entry?.主裝備?.trim());
+                const hasBackup = Boolean(entry?.備用裝備?.trim());
+                const isPacked = Boolean(entry?.已打包確認);
+
+                return (
+                  <div
+                    key={m.人員ID}
+                    className={`rounded-2xl border-2 p-3.5 ${
+                      !hasPrimary
+                        ? 'border-amber-300 dark:border-amber-700 bg-amber-50/40 dark:bg-amber-950/20'
+                        : isPacked
+                          ? 'border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900'
+                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <MemberBadge
+                        memberId={m.人員ID}
+                        members={members}
+                        vehicles={vehicles}
+                        showCarName
+                        size="md"
+                      />
+                      <span
+                        className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${
+                          isPacked
+                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300'
+                            : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                        }`}
+                      >
+                        {isPacked ? '✓ 已打包' : '未打包'}
+                      </span>
+                    </div>
+
+                    <div className="mt-2.5 grid grid-cols-2 gap-2 text-xs">
+                      <div className="rounded-xl bg-slate-100/90 dark:bg-slate-800/80 p-2.5">
+                        <div className="font-bold text-slate-500 dark:text-slate-400">主裝備</div>
+                        <div
+                          className={`mt-0.5 font-extrabold ${
+                            hasPrimary
+                              ? 'text-slate-900 dark:text-white'
+                              : 'text-amber-700 dark:text-amber-300'
+                          }`}
+                        >
+                          {hasPrimary ? entry!.主裝備 : '⚠ 尚未填寫'}
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-slate-100/90 dark:bg-slate-800/80 p-2.5">
+                        <div className="font-bold text-slate-500 dark:text-slate-400">備用裝備</div>
+                        <div className="mt-0.5 font-bold text-slate-800 dark:text-slate-200">
+                          {hasBackup ? entry!.備用裝備 : '—'}
+                        </div>
+                      </div>
+                    </div>
+
+                    {entry?.備註 && (
+                      <div className="mt-2 text-xs text-slate-600 dark:text-slate-400">
+                        備註：{entry.備註}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

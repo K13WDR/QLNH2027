@@ -1,0 +1,116 @@
+# 冬季登山裝備與分帳 — 離線優先 PWA
+
+一款專為冬季高海拔登山隊打造的 **Offline-First Progressive Web App（離線優先 PWA）**，前端為純靜態檔案（可部署於 GitHub Pages），後端以 **Google Apps Script (GAS)** 直接串接現有的 Google 試算表作為資料庫。
+
+---
+
+## 核心特色
+
+- **離線優先（IndexedDB + Optimistic UI）**：無訊號的山屋或營地依然能打勾、填裝備、記帳；每筆異動即時寫入本機並以「列級／欄位級 Patch」排入 `syncQueue`，恢復訊號時自動或手動同步，**絕不整表覆蓋**。
+- **六車專屬莫蘭迪色系連動**：依車輛 `色系標籤`（`藍` / `綠` / `橘` / `紫` / `粉` / `青`）套用柔和卡片色與隊員徽章，貫穿 4 大頁籤。
+- **行動端單手友善**：底部固定 4 大頁籤、大按鈕、高對比深色／清爽亮色切換，清楚區分「可互動編輯區」與「自動計算唯讀區」。
+- **零門檻 Mock 展示模式**：未填入 `VITE_GAS_URL` 時自動載入內建範例資料（2 車、4 人、60 項個人裝備目錄、28 項團體公裝、5 筆分帳），可直接在本地完整驗收。
+
+---
+
+## 專案結構
+
+```text
+├── gas/
+│   └── Code.gs                       # Google Apps Script 後端 API（單檔）
+├── web/                              # Vite + React + TypeScript + Tailwind + PWA
+│   ├── src/
+│   │   ├── types/schema.ts           # 嚴格對應 7 張試算表欄位
+│   │   ├── constants/colors.ts       # 六車莫蘭迪色系（亮／暗雙模式）
+│   │   ├── constants/mockData.ts     # 內建完整展示資料（含 60 項個裝目錄與 28 項公裝）
+│   │   ├── db/idb.ts                 # IndexedDB 儲存層（7 表 + syncQueue + meta）
+│   │   ├── services/api.ts           # GAS 通訊（text/plain;charset=utf-8 防 CORS preflight）
+│   │   ├── services/syncEngine.ts    # Optimistic UI 與欄位級 Patch 佇列合併
+│   │   ├── utils/settlement.ts       # 車資整合、淨額總表（總和=0）與貪婪最少轉帳配對
+│   │   └── components/tabs/          # 四大核心功能頁籤
+│   └── .env.example
+└── .github/workflows/deploy.yml      # GitHub Pages 自動部署工作流
+```
+
+---
+
+## 一、Google 試算表結構需求
+
+請確認您的 Google 試算表包含以下 **7 張分頁**，且第 1 列欄位名稱完全一致（順序可彈性調整，GAS 會依標題名稱動態對應）：
+
+1. **`行程資訊`**：`行程ID`, `行程名稱`, `出發日期`, `結束日期`, `天數`, `總集合地點`, `緊急聯絡人`, `備註`
+2. **`車輛`**：`車輛ID`, `車輛名稱`, `色系標籤`, `集合出發地點`, `主駕駛ID`, `副駕駛ID`, `座位上限`, `油錢過路停車總計`, `備註`
+3. **`人員`**：`人員ID`, `姓名`, `出發地`, `搭乘車輛ID`, `角色備註`, `Email`
+4. **`團體裝備`**：`公裝ID`, `分類`, `裝備項目`, `雪季必備`, `需求數量`, `規格備註`, `裝備負責人ID`, `攜帶車輛ID`, `攜帶狀態`, `已帶出`, `已帶回`
+5. **`個人裝備目錄`**（唯讀主檔，60 項）：`目錄ID`, `分類`, `裝備項目`, `雪季必備`, `預設規格備註`
+6. **`個人裝備填寫`**：`紀錄ID`, `人員ID`, `目錄ID`, `主裝備`, `備用裝備`, `已打包確認`, `備註`
+7. **`分帳明細`**：`帳目ID`, `日期`, `代付者ID`, `項目名稱`, `費用類別`, `金額`, `分攤方式`, `指定分攤人員ID清單`, `備註`
+   - `分攤方式`：`"全體均分"` 或 `"指定分攤"`
+   - `指定分攤人員ID清單`：以 `" , "` 分隔（例：`"M01 , M02"`）
+
+---
+
+## 二、Google Apps Script (GAS) 部署步驟（試算表可維持私人不公開！）
+
+> **權限與安全說明**：您不需要公開試算表，也不需要提供 Google 帳號密碼給前端或任何人。透過將腳本綁定在試算表並以「您的身分」執行，試算表本身可以維持完全私人狀態，API 存取則由 `PASSCODE` 通關密語把關。
+
+1. 開啟您已建立的 Google 試算表。
+2. 點擊上方選單 **「擴充功能」→「Apps Script」**。
+3. 刪除編輯器中預設的 `myFunction`，將本專案 [`gas/Code.gs`](./gas/Code.gs) 的全部內容貼上並按 `Ctrl + S` 儲存。
+4. **設定通關密語（建議）**：
+   - 點擊左側齒輪 **「專案設定」** → 拉到最下方 **「指令碼屬性」** → 按「新增指令碼屬性」。
+   - 屬性名稱填 `PASSCODE`，值填入您的隊伍密語（例如 `QLNH2027`），按下儲存。
+   - （若略過此步，將使用 `Code.gs` 頂部常數 `DEFAULT_PASSCODE = 'WINTER2027'`。）
+5. **（可選）檢查缺少的分頁**：若試算表還沒建齊 7 張分頁，可在編輯器上方函式選單選擇 `setupMissingSheets` 並按「執行」（只會補建缺少的分頁與第 1 列標題，不會覆蓋既有資料）。
+6. **部署為網頁應用程式**：
+   - 點擊右上角 **「部署」→「新增部署」**。
+   - 類型選擇 **「網頁應用程式（Web app）」**。
+   - **執行身分（Execute as）**：選擇 **「我（Me）」**。
+   - **誰可以存取（Who has access）**：選擇 **「任何人（Anyone）」**。
+   - 點選「部署」→ 依畫面授權自己的 Google 帳號（若出現「Google 尚未驗證這個應用程式」，點「進階」→「前往...（不安全）」允許即可，因為這是您自己寫的腳本）。
+7. 複製產生的 **網頁應用程式 URL**（結尾為 `/exec`）。
+
+> 若未來修改了 `Code.gs`，請點「部署」→「管理部署作業」→ 編輯並選「**新版本**」後重新部署，URL 會維持不變。
+
+---
+
+## 三、本地開發與驗收
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+- 預設尚未建立 `.env` 時，開啟瀏覽器會自動進入 **「展示模式（Mock Data）」**，可直接測試 4 大頁籤、莫蘭迪六車色系、離線斷網同步佇列與分帳轉帳演算法。
+- 若要在本地直接串接 GAS，可在 `web/.env` 填入：
+  ```env
+  VITE_GAS_URL=https://script.google.com/macros/s/你的部署ID/exec
+  ```
+  或直接在 App 右上角「齒輪設定」中輸入 GAS URL 與通關密語即可即時切換！
+
+---
+
+## 四、部署至 GitHub Pages
+
+本專案已內建 GitHub Actions 工作流 [`.github/workflows/deploy.yml`](./.github/workflows/deploy.yml)，且 `vite.config.ts` 已設定 `base: './'`，免手動修改子路徑。
+
+1. 在 GitHub 建立一個新的 Repository（Public Repo 可免費啟用 GitHub Pages），並將本專案推至 `main` 分支：
+   ```bash
+   git init
+   git add .
+   git commit -m "Initial commit: Winter mountaineering offline PWA"
+   git branch -M main
+   git remote add origin https://github.com/<你的帳號>/<Repo名稱>.git
+   git push -u origin main
+   ```
+2. 前往 GitHub Repo 的 **Settings → Pages**：
+   - **Build and deployment → Source** 選擇 **GitHub Actions**。
+3. **（建議）設定 GAS 網址變數**：
+   - 前往 **Settings → Secrets and variables → Actions → Variables** 頁籤。
+   - 按 **New repository variable**：
+     - Name：`VITE_GAS_URL`
+     - Value：貼上步驟二複製的 GAS 網頁應用程式 URL（`/exec` 結尾）。
+   - > **注意**：請不要把 `PASSCODE` 放進前端環境變數！`PASSCODE` 應由隊員首次打開網站時自行輸入並記存在各自的手機本機中。
+4. 前往 **Actions** 頁籤，重新觸發 `Deploy PWA to GitHub Pages`（或再次 push），待部署完成後即會產生公開網址 `https://<你的帳號>.github.io/<Repo名稱>/`。
+5. 手機以 Safari（iOS）或 Chrome（Android）開啟網址後，選擇「**加入主畫面**」即可像原生 App 般離線使用！
