@@ -7,10 +7,7 @@ import {
   Copy,
   Download,
   Edit3,
-  Eye,
-  EyeOff,
   Fuel,
-  IdCard,
   Landmark,
   MapPin,
   Phone,
@@ -37,13 +34,6 @@ function computeDays(start: string, end: string): number {
   if (isNaN(s.getTime()) || isNaN(e.getTime())) return 1;
   const diff = Math.round((e.getTime() - s.getTime()) / (1000 * 60 * 60 * 24)) + 1;
   return diff > 0 ? diff : 1;
-}
-
-function maskIdNumber(raw?: string): string {
-  const s = (raw || '').trim();
-  if (!s) return '';
-  if (s.length <= 4) return s;
-  return `${s.slice(0, 3)}****${s.slice(-3)}`;
 }
 
 export function TripTab() {
@@ -88,14 +78,12 @@ export function TripTab() {
     搭乘車輛ID: '',
     角色備註: '',
     手機: '',
-    身分證字號: '',
     緊急聯絡人: '',
     緊急聯絡人關係: '',
     緊急連絡人手機: '',
     銀行代碼: '',
     匯款帳號: '',
   });
-  const [revealedIds, setRevealedIds] = useState<Record<string, boolean>>({});
 
   const [showAllMembers, setShowAllMembers] = useState(true);
 
@@ -214,7 +202,6 @@ export function TripTab() {
       搭乘車輛ID: defaultCarId,
       角色備註: '',
       手機: '',
-      身分證字號: '',
       緊急聯絡人: '',
       緊急聯絡人關係: '',
       緊急連絡人手機: '',
@@ -232,7 +219,6 @@ export function TripTab() {
       搭乘車輛ID: m.搭乘車輛ID || '',
       角色備註: m.角色備註 || '',
       手機: m.手機 || '',
-      身分證字號: m.身分證字號 || '',
       緊急聯絡人: m.緊急聯絡人 || '',
       緊急聯絡人關係: m.緊急聯絡人關係 || '',
       緊急連絡人手機: m.緊急連絡人手機 || '',
@@ -250,7 +236,6 @@ export function TripTab() {
       ...memberDraft,
       姓名: memberDraft.姓名.trim(),
       手機: memberDraft.手機.trim(),
-      身分證字號: memberDraft.身分證字號.trim().toUpperCase(),
       緊急聯絡人: memberDraft.緊急聯絡人.trim(),
       緊急聯絡人關係: memberDraft.緊急聯絡人關係.trim(),
       緊急連絡人手機: memberDraft.緊急連絡人手機.trim(),
@@ -734,9 +719,7 @@ export function TripTab() {
                 有 {unassignedMembers.length} 位隊員尚未指派搭乘車輛
               </div>
             )}
-            {members.map((m) => {
-              const idVisible = Boolean(revealedIds[m.人員ID]);
-              return (
+            {members.map((m) => (
                 <div
                   key={m.人員ID}
                   className="flex items-start justify-between gap-3 px-4 py-3"
@@ -761,7 +744,7 @@ export function TripTab() {
                       </div>
                     )}
 
-                    {/* 手機與身分證字號 */}
+                    {/* 手機 */}
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
                       {m.手機 ? (
                         <a
@@ -776,28 +759,6 @@ export function TripTab() {
                           <Phone className="h-3.5 w-3.5" />
                           未填手機
                         </span>
-                      )}
-
-                      {m.身分證字號 && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setRevealedIds((prev) => ({
-                              ...prev,
-                              [m.人員ID]: !prev[m.人員ID],
-                            }))
-                          }
-                          className="inline-flex items-center gap-1 rounded-md bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-mono text-[11px] font-bold text-slate-700 dark:text-slate-200"
-                          title="點擊顯示／遮罩完整身分證字號"
-                        >
-                          <IdCard className="h-3.5 w-3.5 text-slate-500" />
-                          <span>{idVisible ? m.身分證字號 : maskIdNumber(m.身分證字號)}</span>
-                          {idVisible ? (
-                            <EyeOff className="h-3 w-3 opacity-70" />
-                          ) : (
-                            <Eye className="h-3 w-3 opacity-70" />
-                          )}
-                        </button>
                       )}
                     </div>
 
@@ -851,8 +812,7 @@ export function TripTab() {
                     </button>
                   </div>
                 </div>
-              );
-            })}
+            ))}
           </div>
         )}
       </section>
@@ -1120,35 +1080,18 @@ export function TripTab() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                    手機
-                  </label>
-                  <input
-                    type="tel"
-                    inputMode="tel"
-                    value={memberDraft.手機}
-                    onChange={(e) => setMemberDraft({ ...memberDraft, 手機: e.target.value })}
-                    placeholder="0912-345-678"
-                    className="input-field text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                    身分證字號
-                  </label>
-                  <input
-                    type="text"
-                    autoCapitalize="characters"
-                    value={memberDraft.身分證字號}
-                    onChange={(e) =>
-                      setMemberDraft({ ...memberDraft, 身分證字號: e.target.value.toUpperCase() })
-                    }
-                    placeholder="A123456789"
-                    className="input-field text-sm font-mono uppercase"
-                  />
-                </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  手機
+                </label>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  value={memberDraft.手機}
+                  onChange={(e) => setMemberDraft({ ...memberDraft, 手機: e.target.value })}
+                  placeholder="0912-345-678"
+                  className="input-field text-sm"
+                />
               </div>
 
               <div className="rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/50 dark:bg-rose-950/20 p-3 space-y-2.5">

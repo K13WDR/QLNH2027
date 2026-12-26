@@ -45,7 +45,6 @@ export interface Member {
   搭乘車輛ID: string;
   角色備註: string;
   手機: string;
-  身分證字號: string;
   緊急聯絡人: string;
   緊急聯絡人關係: string;
   緊急連絡人手機: string;

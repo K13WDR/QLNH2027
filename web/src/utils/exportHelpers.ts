@@ -82,7 +82,6 @@ export function downloadInsuranceCsv(data: AllSheetsData): void {
     '人員ID',
     '姓名',
     '手機',
-    '身分證字號',
     '緊急聯絡人',
     '緊急聯絡人關係',
     '緊急連絡人手機',
@@ -97,7 +96,6 @@ export function downloadInsuranceCsv(data: AllSheetsData): void {
       m.人員ID,
       m.姓名,
       m.手機 ? `\t${m.手機}` : '', // 前置 tab 提示 Excel 保留開頭 0
-      m.身分證字號 || '',
       m.緊急聯絡人 || '',
       m.緊急聯絡人關係 || '',
       m.緊急連絡人手機 ? `\t${m.緊急連絡人手機}` : '',
