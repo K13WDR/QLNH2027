@@ -22,7 +22,7 @@ const SPREADSHEET_ID = '';
 // 預設通關密語（建議改於 Apps Script「專案設定 → 指令碼屬性」新增 PASSCODE 覆蓋此值）
 const DEFAULT_PASSCODE = 'WINTER2027';
 
-// 9 張試算表 Schema 定義（分頁名稱與第 1 列欄位名稱必須完全一致）
+// 11 張試算表 Schema 定義（分頁名稱與第 1 列欄位名稱必須完全一致）
 const SHEET_SCHEMAS = {
   '行程資訊': {
     primaryKey: '行程ID',
@@ -102,6 +102,22 @@ const SHEET_SCHEMAS = {
     headers: ['記錄ID', '類型', '天數或標籤', '標題', '內容說明', '連結網址', '建立者ID', '更新時間'],
     numberFields: [],
     booleanFields: [],
+    dateFields: [],
+  },
+  '餐食規劃': {
+    primaryKey: '餐食ID',
+    readonly: false,
+    headers: ['餐食ID', '天數', '餐別', '用餐方式', '餐點內容', '食材清單', '採買攜帶人ID', '攜帶車輛ID', '預估重量g', '已準備', '備註'],
+    numberFields: ['預估重量g'],
+    booleanFields: ['已準備'],
+    dateFields: [],
+  },
+  '訂餐租借': {
+    primaryKey: '人員ID',
+    readonly: false,
+    headers: ['人員ID', '是否訂餐', '訂餐餐別備註', '飲食習慣', '是否租睡袋', '租借晚數與備註'],
+    numberFields: [],
+    booleanFields: ['是否訂餐', '是否租睡袋'],
     dateFields: [],
   },
 };

@@ -1,4 +1,12 @@
-import { Backpack, Car, Compass, MessageSquareText, PackageCheck, Receipt } from 'lucide-react';
+import {
+  Backpack,
+  Car,
+  Compass,
+  MessageSquareText,
+  PackageCheck,
+  Receipt,
+  Utensils,
+} from 'lucide-react';
 import type { TabKey } from '../../types/schema';
 
 interface BottomNavProps {
@@ -11,9 +19,10 @@ const NAV_ITEMS: Array<{ key: TabKey; label: string; icon: typeof Car }> = [
   { key: 'trip', label: '人車', icon: Car },
   { key: 'personal', label: '個裝', icon: Backpack },
   { key: 'group', label: '公裝', icon: PackageCheck },
+  { key: 'meals', label: '餐食', icon: Utensils },
   { key: 'split', label: '分帳', icon: Receipt },
-  { key: 'logs', label: '行程紀錄', icon: Compass },
-  { key: 'board', label: '留言板', icon: MessageSquareText },
+  { key: 'logs', label: '紀錄', icon: Compass },
+  { key: 'board', label: '留言', icon: MessageSquareText },
 ];
 
 export function BottomNav({ activeTab, unreadBoardCount, onChange }: BottomNavProps) {
@@ -22,7 +31,7 @@ export function BottomNav({ activeTab, unreadBoardCount, onChange }: BottomNavPr
       aria-label="主導覽列"
       className="fixed bottom-0 left-0 right-0 z-30 safe-bottom border-t-2 border-slate-300 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md"
     >
-      <div className="mx-auto grid max-w-2xl grid-cols-6">
+      <div className="mx-auto grid max-w-2xl grid-cols-7">
         {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
           const isActive = activeTab === key;
           const showBadge = key === 'board' && unreadBoardCount > 0;
@@ -38,15 +47,15 @@ export function BottomNav({ activeTab, unreadBoardCount, onChange }: BottomNavPr
               }`}
             >
               <div
-                className={`relative flex items-center justify-center rounded-2xl px-2.5 py-1 transition-all ${
+                className={`relative flex items-center justify-center rounded-2xl px-2 py-1 transition-all ${
                   isActive
                     ? 'bg-sky-100 dark:bg-sky-900/60 ring-1 ring-sky-300 dark:ring-sky-600'
                     : ''
                 }`}
               >
-                <Icon className="h-[19px] w-[19px] stroke-[2.2]" />
+                <Icon className="h-[18px] w-[18px] stroke-[2.2]" />
                 {showBadge && (
-                  <span className="absolute -right-1 -top-1 flex min-w-[17px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-black text-white shadow-sm">
+                  <span className="absolute -right-1 -top-1 flex min-w-[16px] items-center justify-center rounded-full bg-rose-600 px-1 text-[10px] font-black text-white shadow-sm">
                     {unreadBoardCount > 99 ? '99+' : unreadBoardCount}
                   </span>
                 )}

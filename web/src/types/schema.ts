@@ -7,7 +7,9 @@ export type SheetName =
   | '個人裝備填寫'
   | '分帳明細'
   | '留言板'
-  | '行程記錄';
+  | '行程記錄'
+  | '餐食規劃'
+  | '訂餐租借';
 
 export type WritableSheetName = Exclude<SheetName, '個人裝備目錄'>;
 
@@ -124,6 +126,31 @@ export interface TripLogItem {
   更新時間: string;
 }
 
+export type MealMode = '團體自煮' | '山莊訂餐' | '個人自理' | '外食餐廳';
+
+export interface MealPlanItem {
+  餐食ID: string;
+  天數: string;
+  餐別: string;
+  用餐方式: MealMode | string;
+  餐點內容: string;
+  食材清單: string;
+  採買攜帶人ID: string;
+  攜帶車輛ID: string;
+  預估重量g: number;
+  已準備: boolean;
+  備註: string;
+}
+
+export interface MemberOrderItem {
+  人員ID: string;
+  是否訂餐: boolean;
+  訂餐餐別備註: string;
+  飲食習慣: string;
+  是否租睡袋: boolean;
+  租借晚數與備註: string;
+}
+
 export interface AllSheetsData {
   行程資訊: TripInfo[];
   車輛: Vehicle[];
@@ -134,6 +161,8 @@ export interface AllSheetsData {
   分帳明細: Expense[];
   留言板: BoardMessage[];
   行程記錄: TripLogItem[];
+  餐食規劃: MealPlanItem[];
+  訂餐租借: MemberOrderItem[];
 }
 
 export type SyncAction = 'upsert' | 'patch' | 'delete';
@@ -157,6 +186,8 @@ export const PRIMARY_KEYS: Record<SheetName, string> = {
   分帳明細: '帳目ID',
   留言板: '留言ID',
   行程記錄: '記錄ID',
+  餐食規劃: '餐食ID',
+  訂餐租借: '人員ID',
 };
 
 export const ALL_SHEET_NAMES: SheetName[] = [
@@ -169,6 +200,8 @@ export const ALL_SHEET_NAMES: SheetName[] = [
   '分帳明細',
   '留言板',
   '行程記錄',
+  '餐食規劃',
+  '訂餐租借',
 ];
 
-export type TabKey = 'trip' | 'personal' | 'group' | 'split' | 'logs' | 'board';
+export type TabKey = 'trip' | 'personal' | 'group' | 'meals' | 'split' | 'logs' | 'board';

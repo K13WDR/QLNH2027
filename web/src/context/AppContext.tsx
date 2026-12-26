@@ -147,6 +147,8 @@ const EMPTY_DATA: AllSheetsData = {
   分帳明細: [],
   留言板: [],
   行程記錄: [],
+  餐食規劃: [],
+  訂餐租借: [],
 };
 
 function normalizeAllSheets(raw: Partial<AllSheetsData> | null | undefined): AllSheetsData {
@@ -160,6 +162,8 @@ function normalizeAllSheets(raw: Partial<AllSheetsData> | null | undefined): All
     分帳明細: Array.isArray(raw?.分帳明細) ? raw.分帳明細 : [],
     留言板: Array.isArray(raw?.留言板) ? raw.留言板 : [],
     行程記錄: Array.isArray(raw?.行程記錄) ? raw.行程記錄 : [],
+    餐食規劃: Array.isArray(raw?.餐食規劃) ? raw.餐食規劃 : [],
+    訂餐租借: Array.isArray(raw?.訂餐租借) ? raw.訂餐租借 : [],
   };
 }
 

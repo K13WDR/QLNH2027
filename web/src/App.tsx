@@ -5,6 +5,7 @@ import { IdentityPickerModal } from './components/layout/IdentityPickerModal';
 import { PasscodeModal } from './components/layout/PasscodeModal';
 import { TopStatusBar } from './components/layout/TopStatusBar';
 import { GroupGearTab } from './components/tabs/GroupGearTab';
+import { MealsTab } from './components/tabs/MealsTab';
 import { MessageBoardTab } from './components/tabs/MessageBoardTab';
 import { PersonalGearTab } from './components/tabs/PersonalGearTab';
 import { SplitBillTab } from './components/tabs/SplitBillTab';
@@ -89,6 +90,7 @@ function AppShell() {
         {activeTab === 'trip' && <TripTab />}
         {activeTab === 'personal' && <PersonalGearTab />}
         {activeTab === 'group' && <GroupGearTab />}
+        {activeTab === 'meals' && <MealsTab />}
         {activeTab === 'split' && <SplitBillTab />}
         {activeTab === 'logs' && <TripLogTab />}
         {activeTab === 'board' && <MessageBoardTab />}
