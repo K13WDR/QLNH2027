@@ -40,6 +40,9 @@ export interface TripInfo {
   山區經度?: number;
   總集合地圖連結?: string; // 選填：Google Maps 網址
   訂餐綁定睡袋?: boolean; // 勾選後：要訂餐就要訂睡袋
+  領隊ID?: string; // 指定領隊（關鍵全隊設定與刪除僅領隊可操作）
+  個資清除天數?: number; // 行程結束後自動清除敏感個資天數（預設 30，0 為停用）
+  個資已清除?: boolean;
 }
 
 export interface Vehicle {
@@ -77,6 +80,8 @@ export interface Member {
   性別?: string;
   年紀?: string;
   綽號?: string;
+  /** 由後端依「個人PIN雜湊」計算之唯讀旗標（雜湊值絕不下發至前端） */
+  已設PIN?: boolean;
 }
 
 export interface GroupGear {

@@ -28,9 +28,10 @@ const SHEET_SCHEMAS = {
       '行程ID', '行程名稱', '出發日期', '結束日期', '天數', '總集合地點', '緊急聯絡人', '備註',
       '預計下山時間', '留守寬限分鐘', '平安報備狀態', '平安報備時間', '留守逾時已通知',
       '山區地點', '山區緯度', '山區經度', '總集合地圖連結', '訂餐綁定睡袋', '平安報備者ID',
+      '領隊ID', '個資清除天數', '個資已清除',
     ],
-    numberFields: ['天數', '留守寬限分鐘', '山區緯度', '山區經度'],
-    booleanFields: ['留守逾時已通知', '訂餐綁定睡袋'],
+    numberFields: ['天數', '留守寬限分鐘', '山區緯度', '山區經度', '個資清除天數'],
+    booleanFields: ['留守逾時已通知', '訂餐綁定睡袋', '個資已清除'],
     dateFields: ['出發日期', '結束日期'],
   },
   '車輛': {
@@ -48,12 +49,12 @@ const SHEET_SCHEMAS = {
       '人員ID', '姓名', '出發地', '搭乘車輛ID', '角色備註',
       '手機', '緊急聯絡人', '緊急聯絡人關係', '緊急連絡人手機',
       '銀行代碼', '匯款帳號', '血型同意分享', '血型', '性別', '年紀', '綽號',
-      '藥物過敏', '慢性病史',
+      '藥物過敏', '慢性病史', '個人PIN雜湊',
     ],
     numberFields: [],
     booleanFields: ['血型同意分享'],
     dateFields: [],
-    textFields: ['手機', '緊急連絡人手機', '銀行代碼', '匯款帳號', '年紀'],
+    textFields: ['手機', '緊急連絡人手機', '銀行代碼', '匯款帳號', '年紀', '個人PIN雜湊'],
     headerAliases: {
       '緊急連絡人手機': ['緊急聯絡人手機'],
     },
@@ -142,6 +143,33 @@ const SHEET_SCHEMAS = {
 
 const LAZY_MEDIA_SENTINEL = '__LAZY_MEDIA__';
 
+// 修改鎖保護範圍（方案 A：只鎖寫入與刪除，不鎖緊急讀取）
+const SENSITIVE_MEMBER_FIELDS = [
+  '手機',
+  '緊急聯絡人',
+  '緊急聯絡人關係',
+  '緊急連絡人手機',
+  '銀行代碼',
+  '匯款帳號',
+  '血型同意分享',
+  '血型',
+  '藥物過敏',
+  '慢性病史',
+];
+
+function hashMemberPin_(memberId, pin) {
+  var raw = 'QLNH_PIN_V1:' + String(memberId || '').trim() + ':' + String(pin || '').trim();
+  var digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    raw,
+    Utilities.Charset.UTF_8
+  );
+  return digest.map(function (b) {
+    var v = (b < 0 ? b + 256 : b).toString(16);
+    return v.length === 1 ? '0' + v : v;
+  }).join('');
+}
+
 function getSpreadsheet_() {
   if (SPREADSHEET_ID) {
     return SpreadsheetApp.openById(SPREADSHEET_ID);
@@ -196,11 +224,16 @@ function onSpreadsheetChanged() {
  * 一鍵安裝必要觸發器（請於 Apps Script 編輯器手動執行一次完成 Google 授權）：
  * - 試算表 onEdit / onChange → 自動更新 LAST_UPDATED
  * - 每 15 分鐘定時檢查 → 留守逾時未報平安自動透過現有推播通知留守人
+ * - 每日凌晨 3 點檢查 → 行程結束後超過指定天數（預設 30 天）自動清除敏感個資
  */
 function installSafetyAndEditTriggers() {
   var ss = getSpreadsheet_();
   var existing = ScriptApp.getProjectTriggers();
-  var managedHandlers = ['onSpreadsheetChanged', 'checkOverdueSafetyAlerts'];
+  var managedHandlers = [
+    'onSpreadsheetChanged',
+    'checkOverdueSafetyAlerts',
+    'purgePersonalDataAfterTrip',
+  ];
 
   existing.forEach(function (t) {
     if (managedHandlers.indexOf(t.getHandlerFunction()) !== -1) {
@@ -211,7 +244,83 @@ function installSafetyAndEditTriggers() {
   ScriptApp.newTrigger('onSpreadsheetChanged').forSpreadsheet(ss).onEdit().create();
   ScriptApp.newTrigger('onSpreadsheetChanged').forSpreadsheet(ss).onChange().create();
   ScriptApp.newTrigger('checkOverdueSafetyAlerts').timeBased().everyMinutes(15).create();
-  Logger.log('已成功安裝 onEdit / onChange 與每 15 分鐘留守逾時檢查觸發器！');
+  ScriptApp.newTrigger('purgePersonalDataAfterTrip').timeBased().everyDays(1).atHour(3).create();
+  Logger.log('已成功安裝 onEdit / onChange、每 15 分鐘留守逾時檢查、每日個資自動清除觸發器！');
+}
+
+/**
+ * 行程結束後自動清除敏感個資（預設結束日期後 30 天執行，保留姓名、分帳與裝備紀錄）：
+ * 清空欄位：手機、緊急聯絡人／關係／手機、銀行代碼、匯款帳號、血型同意分享／血型／藥物過敏／慢性病史、個人PIN雜湊
+ */
+function purgePersonalDataAfterTrip() {
+  var ss = getSpreadsheet_();
+  var tripRows = readAllSheets_(ss, false)['行程資訊'];
+  if (!tripRows || tripRows.length === 0) return;
+
+  var trip = tripRows[0];
+  if (trip['個資已清除']) return;
+
+  var endStr = String(trip['結束日期'] || '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(endStr)) return;
+
+  var retentionDays = trip['個資清除天數'];
+  if (retentionDays === undefined || retentionDays === null || retentionDays === '') {
+    retentionDays = 30;
+  } else {
+    retentionDays = Number(retentionDays);
+    if (isNaN(retentionDays)) retentionDays = 30;
+  }
+  // 0 表示停用自動清除
+  if (retentionDays <= 0) return;
+
+  var endDateMs = new Date(endStr + 'T23:59:59+08:00').getTime();
+  if (isNaN(endDateMs)) return;
+
+  var cutoffMs = endDateMs + retentionDays * 24 * 60 * 60 * 1000;
+  if (Date.now() <= cutoffMs) return;
+
+  var sheet = ss.getSheetByName('人員');
+  if (sheet && sheet.getLastRow() >= 2) {
+    var lastRow = sheet.getLastRow();
+    var lastCol = sheet.getLastColumn();
+    var headerRow = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+      return String(h || '').trim();
+    });
+    var schema = SHEET_SCHEMAS['人員'];
+    var headerColMap = {};
+    for (var c = 0; c < headerRow.length; c++) {
+      if (headerRow[c]) headerColMap[headerRow[c]] = c + 1;
+    }
+
+    var fieldsToClear = SENSITIVE_MEMBER_FIELDS.concat(['個人PIN雜湊']);
+    fieldsToClear.forEach(function (fieldName) {
+      var col = resolveHeaderMap_(headerColMap, fieldName, schema);
+      if (!col) return;
+      var clearVal = fieldName === '血型同意分享' ? false : '';
+      var fillVals = [];
+      for (var r = 2; r <= lastRow; r++) {
+        fillVals.push([clearVal]);
+      }
+      sheet.getRange(2, col, fillVals.length, 1).setValues(fillVals);
+    });
+  }
+
+  applyOperation_(ss, {
+    opId: 'PURGE_PII_' + Date.now(),
+    sheet: '行程資訊',
+    op: 'patch',
+    keyValue: trip['行程ID'],
+    data: { '個資已清除': true },
+  });
+  bumpLastUpdated_();
+  var tripName = trip['行程名稱'] || '冬季登山行程';
+  Logger.log('已完成行程結束後個資自動清除：' + tripName);
+  try {
+    dispatchExternalPush_(
+      '🔒 【個資已自動清除】' + tripName,
+      '行程結束已滿 ' + retentionDays + ' 天，系統已自動清空隊員手機、緊急聯絡人、匯款帳號與醫療欄位（姓名與分帳紀錄已完整保留）。'
+    );
+  } catch (ignorePushErr) {}
 }
 
 /**
@@ -221,7 +330,7 @@ function installSafetyAndEditTriggers() {
  */
 function checkOverdueSafetyAlerts() {
   var ss = getSpreadsheet_();
-  var tripRows = readSheetObjects_(ss, '行程資訊', false);
+  var tripRows = readAllSheets_(ss, false)['行程資訊'];
   if (!tripRows || tripRows.length === 0) return;
 
   var trip = tripRows[0];
@@ -665,6 +774,11 @@ function readAllSheets_(ss, omitMedia) {
         var colName = schema.headers[hIdx];
         var colIndex = resolveHeaderMap_(headerIndexMap, colName, schema);
         var rawVal = colIndex !== undefined ? rawRow[colIndex] : '';
+        // 絕不回傳個人 PIN 雜湊值至前端，僅提供布林旗標「已設PIN」
+        if (sheetName === '人員' && colName === '個人PIN雜湊') {
+          obj['已設PIN'] = Boolean(rawVal !== null && rawVal !== undefined && String(rawVal).trim());
+          continue;
+        }
         var parsed = deserializeCell_(colName, rawVal, schema, tz);
         if (
           omitMedia &&
@@ -740,6 +854,89 @@ function applyOperation_(ss, op) {
 
   var rowIndex = findRowByPrimaryKey_(sheet, pkCol, keyValue);
 
+  // 「人員」方案 A 個人 4 位數 PIN 驗證（只鎖敏感欄位修改與刪除，不鎖緊急讀取）
+  var safeData = {};
+  Object.keys(patchData).forEach(function (k) {
+    safeData[k] = patchData[k];
+  });
+
+  if (sheetName === '人員') {
+    var verifyPin = String(safeData['_verifyPin'] || '').trim();
+    var newPin = String(safeData['_newPin'] || '').trim();
+    var clearPin = Boolean(safeData['_clearPin']);
+    delete safeData['_verifyPin'];
+    delete safeData['_newPin'];
+    delete safeData['_clearPin'];
+    delete safeData['個人PIN雜湊'];
+    delete safeData['已設PIN'];
+
+    var pinCol = resolveHeaderMap_(headerColMap, '個人PIN雜湊', schema);
+    var existingHash = '';
+    if (rowIndex > 0 && pinCol) {
+      existingHash = String(sheet.getRange(rowIndex, pinCol).getValue() || '').trim();
+    }
+
+    var needsPinCheck = false;
+    if (existingHash) {
+      if (action === 'delete' || newPin || clearPin) {
+        needsPinCheck = true;
+      } else if (rowIndex > 0 && (action === 'patch' || action === 'upsert')) {
+        var currentRowVals = sheet.getRange(rowIndex, 1, 1, lastCol).getValues()[0];
+        var tz = ss.getSpreadsheetTimeZone() || 'Asia/Taipei';
+        for (var sf = 0; sf < SENSITIVE_MEMBER_FIELDS.length; sf++) {
+          var field = SENSITIVE_MEMBER_FIELDS[sf];
+          if (!Object.prototype.hasOwnProperty.call(safeData, field)) continue;
+          var fCol = resolveHeaderMap_(headerColMap, field, schema);
+          var curVal = fCol ? deserializeCell_(field, currentRowVals[fCol - 1], schema, tz) : defaultCellValue_(field, schema);
+          var nextVal = deserializeCell_(field, safeData[field], schema, tz);
+          if (String(curVal) !== String(nextVal)) {
+            needsPinCheck = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (needsPinCheck) {
+      if (!verifyPin) {
+        return {
+          opId: opId,
+          ok: false,
+          error: 'PIN_REQUIRED',
+          message: '此隊員已設定個人 4 位數 PIN 碼，修改敏感資料或刪除前請先輸入 PIN 驗證',
+          sheet: sheetName,
+          keyValue: keyValue,
+        };
+      }
+      if (!/^\d{4}$/.test(verifyPin) || hashMemberPin_(keyValue, verifyPin) !== existingHash) {
+        return {
+          opId: opId,
+          ok: false,
+          error: 'PIN_INVALID',
+          message: '個人 4 位數 PIN 碼錯誤，已拒絕修改（忘記 PIN 請領隊於試算表清空「個人PIN雜湊」重設）',
+          sheet: sheetName,
+          keyValue: keyValue,
+        };
+      }
+    }
+
+    if (clearPin) {
+      safeData['個人PIN雜湊'] = '';
+    } else if (newPin) {
+      if (!/^\d{4}$/.test(newPin)) {
+        return {
+          opId: opId,
+          ok: false,
+          error: 'PIN_FORMAT_INVALID',
+          message: '個人 PIN 碼必須為 4 位數字',
+          sheet: sheetName,
+          keyValue: keyValue,
+        };
+      }
+      safeData['個人PIN雜湊'] = hashMemberPin_(keyValue, newPin);
+    }
+  }
+
   if (action === 'delete') {
     if (rowIndex > 0) {
       sheet.deleteRow(rowIndex);
@@ -750,13 +947,13 @@ function applyOperation_(ss, op) {
 
   if (action === 'patch' || action === 'upsert') {
     if (rowIndex > 0) {
-      // 列已存在：僅更新 patchData 內有指定的欄位，避免覆蓋他人同時編輯的欄位
+      // 列已存在：僅更新 safeData 內有指定的欄位，避免覆蓋他人同時編輯的欄位
       var updatedFields = [];
-      Object.keys(patchData).forEach(function (fieldName) {
+      Object.keys(safeData).forEach(function (fieldName) {
         if (fieldName === schema.primaryKey) return; // 主鍵不覆蓋
         var col = resolveHeaderMap_(headerColMap, fieldName, schema);
         if (!col) return;
-        var val = serializeCell_(fieldName, patchData[fieldName], schema);
+        var val = serializeCell_(fieldName, safeData[fieldName], schema);
         var cell = sheet.getRange(rowIndex, col);
         if (schema.textFields && schema.textFields.indexOf(fieldName) !== -1) {
           cell.setNumberFormat('@');
@@ -783,10 +980,10 @@ function applyOperation_(ss, op) {
         var canonicalName = toCanonicalFieldName_(hName, schema);
         if (hName === schema.primaryKey) {
           newRow[i] = keyValue;
-        } else if (Object.prototype.hasOwnProperty.call(patchData, canonicalName)) {
-          newRow[i] = serializeCell_(canonicalName, patchData[canonicalName], schema);
-        } else if (Object.prototype.hasOwnProperty.call(patchData, hName)) {
-          newRow[i] = serializeCell_(hName, patchData[hName], schema);
+        } else if (Object.prototype.hasOwnProperty.call(safeData, canonicalName)) {
+          newRow[i] = serializeCell_(canonicalName, safeData[canonicalName], schema);
+        } else if (Object.prototype.hasOwnProperty.call(safeData, hName)) {
+          newRow[i] = serializeCell_(hName, safeData[hName], schema);
         } else {
           newRow[i] = defaultCellValue_(canonicalName, schema);
         }

@@ -135,6 +135,9 @@ export function createMockData(): AllSheetsData {
         山區經度: 121.2797,
         總集合地圖連結: 'https://www.google.com/maps/search/?api=1&query=南投埔里地理中心碑+7-11',
         訂餐綁定睡袋: false,
+        領隊ID: 'M01',
+        個資清除天數: 30,
+        個資已清除: false,
       },
     ],
     車輛: [

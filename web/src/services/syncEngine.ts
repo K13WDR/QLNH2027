@@ -58,6 +58,30 @@ export function mergeOperationIntoQueue(
   return next;
 }
 
+function sanitizeLocalData(
+  sheet: WritableSheetName,
+  rawData: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (!rawData) return {};
+  if (sheet !== '人員') return rawData;
+
+  const cleaned: Record<string, unknown> = { ...rawData };
+  const newPin = typeof cleaned._newPin === 'string' ? cleaned._newPin.trim() : '';
+  const clearPin = Boolean(cleaned._clearPin);
+
+  delete cleaned._verifyPin;
+  delete cleaned._newPin;
+  delete cleaned._clearPin;
+  delete cleaned['個人PIN雜湊'];
+
+  if (clearPin) {
+    cleaned['已設PIN'] = false;
+  } else if (/^\d{4}$/.test(newPin)) {
+    cleaned['已設PIN'] = true;
+  }
+  return cleaned;
+}
+
 /**
  * 將單筆操作即時套用到本機記憶體資料（Optimistic UI）
  */
@@ -69,6 +93,7 @@ export function applyOperationLocally(
   const pkField = PRIMARY_KEYS[sheet];
   const rows = [...(current[sheet] as unknown as Record<string, unknown>[])];
   const idx = rows.findIndex((r) => String(r[pkField] ?? '').trim() === op.keyValue);
+  const safeData = sanitizeLocalData(sheet, op.data);
 
   if (op.op === 'delete') {
     if (idx !== -1) {
@@ -77,12 +102,12 @@ export function applyOperationLocally(
   } else if (idx !== -1) {
     rows[idx] = {
       ...rows[idx],
-      ...(op.data || {}),
+      ...safeData,
       [pkField]: op.keyValue,
     };
   } else {
     rows.push({
-      ...(op.data || {}),
+      ...safeData,
       [pkField]: op.keyValue,
     });
   }

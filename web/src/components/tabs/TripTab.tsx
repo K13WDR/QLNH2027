@@ -16,6 +16,7 @@ import {
   EyeOff,
   Fuel,
   Landmark,
+  Lock,
   MapPin,
   Phone,
   PhoneCall,
@@ -35,6 +36,12 @@ import type { BloodType, CarColorTag, Member, SafetyCheckInStatus, TripInfo, Veh
 import { buildStayBehindReportText, downloadInsuranceCsv } from '../../utils/exportHelpers';
 import { formatTaiwanDateTime, getTaiwanTodayString } from '../../utils/date';
 import { generateUniqueId } from '../../utils/id';
+import {
+  canPerformLeaderAction,
+  getEffectivePurgeDays,
+  hasSensitiveMemberChanges,
+  isValidFourDigitPin,
+} from '../../utils/memberPrivacy';
 import { MemberBadge } from '../layout/MemberBadge';
 import { ModalPortal } from '../common/ModalPortal';
 
@@ -58,10 +65,15 @@ function buildGoogleMapsUrl(customUrl?: string, placeName?: string): string {
 }
 
 export function TripTab() {
-  const { data, myMemberId, mutateRecord, showToast } = useApp();
+  const { data, myMemberId, isMockMode, mutateRecord, showToast } = useApp();
   const trip: TripInfo | undefined = data.行程資訊[0];
   const vehicles = data.車輛;
   const members = data.人員;
+  const isLeaderOrUnrestricted = canPerformLeaderAction(trip, myMemberId);
+  const leaderName = trip?.領隊ID
+    ? members.find((m) => m.人員ID === trip.領隊ID)?.姓名 || trip.領隊ID
+    : '';
+  const purgeDays = getEffectivePurgeDays(trip);
 
   // 行程資訊編輯
   const [editingTrip, setEditingTrip] = useState(false);
@@ -119,6 +131,23 @@ export function TripTab() {
 
   const [showAllMembers, setShowAllMembers] = useState(true);
   const [revealedBloodIds, setRevealedBloodIds] = useState<Record<string, boolean>>({});
+  const [verifyPinInput, setVerifyPinInput] = useState('');
+  const [newPinInput, setNewPinInput] = useState('');
+  const [clearPinChecked, setClearPinChecked] = useState(false);
+
+  const editingOriginalMember = useMemo(
+    () => (editingMemberId ? members.find((m) => m.人員ID === editingMemberId) : undefined),
+    [editingMemberId, members],
+  );
+
+  const memberNeedsPinVerify = useMemo(() => {
+    if (!editingOriginalMember?.已設PIN) return false;
+    return (
+      hasSensitiveMemberChanges(editingOriginalMember, memberDraft) ||
+      Boolean(newPinInput.trim()) ||
+      clearPinChecked
+    );
+  }, [editingOriginalMember, memberDraft, newPinInput, clearPinChecked]);
 
   const passengersByCar = useMemo(() => {
     const map = new Map<string, Member[]>();
@@ -159,6 +188,9 @@ export function TripTab() {
             山區地點: '奇萊主山南峰',
             山區緯度: 24.06,
             山區經度: 121.2797,
+            領隊ID: '',
+            個資清除天數: 30,
+            個資已清除: false,
           },
     );
     setEditingTrip(true);
@@ -168,11 +200,14 @@ export function TripTab() {
     e.preventDefault();
     const key = tripDraft.行程ID || 'T01';
     const spot = findMountainSpot(tripDraft.山區地點);
+    const nextPurgeDays = Math.max(0, Math.min(365, Math.floor(Number(tripDraft.個資清除天數 ?? 30) || 0)));
     mutateRecord('行程資訊', 'upsert', key, {
       ...tripDraft,
       總集合地圖連結: (tripDraft.總集合地圖連結 || '').trim(),
       天數: Number(tripDraft.天數) || 1,
       留守寬限分鐘: Math.max(0, Number(tripDraft.留守寬限分鐘 ?? 60)),
+      領隊ID: (tripDraft.領隊ID || '').trim(),
+      個資清除天數: nextPurgeDays,
       // 若修改了預計下山時間或狀態改回行程中，重置逾時已通知旗標以便重新監控
       留守逾時已通知:
         tripDraft.預計下山時間 !== trip?.預計下山時間 ||
@@ -274,6 +309,10 @@ export function TripTab() {
   }
 
   function deleteVehicle(v: Vehicle) {
+    if (!isLeaderOrUnrestricted) {
+      showToast(`僅領隊（${leaderName}）可刪除車輛`);
+      return;
+    }
     if (!window.confirm(`確定要刪除「${v.車輛名稱}」嗎？車上隊員會轉為未分車。`)) return;
     mutateRecord('車輛', 'delete', v.車輛ID);
     // 將原本搭乘此車的隊員清為未分車（逐筆 patch），並同步清理其公裝攜帶車輛
@@ -296,6 +335,9 @@ export function TripTab() {
   function openNewMember(defaultCarId = '') {
     setMemberDirty(false);
     setEditingMemberId(null);
+    setVerifyPinInput('');
+    setNewPinInput('');
+    setClearPinChecked(false);
     setMemberDraft({
       姓名: '',
       綽號: '',
@@ -321,6 +363,9 @@ export function TripTab() {
   function openEditMember(m: Member) {
     setMemberDirty(false);
     setEditingMemberId(m.人員ID);
+    setVerifyPinInput('');
+    setNewPinInput('');
+    setClearPinChecked(false);
     setMemberDraft({
       姓名: m.姓名 || '',
       綽號: m.綽號 || '',
@@ -346,6 +391,34 @@ export function TripTab() {
   function saveMember(e: React.FormEvent) {
     e.preventDefault();
     if (!memberDraft.姓名.trim()) return;
+
+    const cleanVerifyPin = verifyPinInput.trim();
+    const cleanNewPin = newPinInput.trim();
+
+    if (cleanNewPin && !isValidFourDigitPin(cleanNewPin)) {
+      showToast('個人 PIN 碼必須為 4 位數字（例如 1234）');
+      return;
+    }
+
+    if (memberNeedsPinVerify) {
+      if (!isValidFourDigitPin(cleanVerifyPin)) {
+        showToast('修改敏感資料或變更 PIN 前，請先輸入目前的 4 位數 PIN 碼');
+        return;
+      }
+      // 展示模式下同步於本機 sessionStorage 模擬後端 PIN 驗證
+      if (isMockMode && editingMemberId) {
+        try {
+          const mockPins = JSON.parse(sessionStorage.getItem('wm_mock_member_pins') || '{}') as Record<string, string>;
+          if (mockPins[editingMemberId] && mockPins[editingMemberId] !== cleanVerifyPin) {
+            showToast('個人 4 位數 PIN 碼錯誤，未允許修改敏感資料');
+            return;
+          }
+        } catch {
+          // ignore
+        }
+      }
+    }
+
     const id = editingMemberId || generateUniqueId('M', myMemberId);
     const consentBlood = Boolean(memberDraft.血型同意分享);
     const nextCarId = memberDraft.搭乘車輛ID || '';
@@ -354,7 +427,7 @@ export function TripTab() {
         ? ''
         : String(memberDraft.年紀).trim();
 
-    mutateRecord('人員', editingMemberId ? 'patch' : 'upsert', id, {
+    const payload: Record<string, unknown> = {
       ...memberDraft,
       姓名: memberDraft.姓名.trim(),
       綽號: (memberDraft.綽號 || '').trim(),
@@ -371,7 +444,30 @@ export function TripTab() {
       慢性病史: consentBlood ? String(memberDraft.慢性病史 || '').trim() : '',
       性別: (memberDraft.性別 || '').trim(),
       年紀: cleanedAge,
-    });
+    };
+
+    if (cleanVerifyPin) payload._verifyPin = cleanVerifyPin;
+    if (clearPinChecked) {
+      payload._clearPin = true;
+    } else if (cleanNewPin) {
+      payload._newPin = cleanNewPin;
+    }
+
+    if (isMockMode) {
+      try {
+        const mockPins = JSON.parse(sessionStorage.getItem('wm_mock_member_pins') || '{}') as Record<string, string>;
+        if (clearPinChecked) {
+          delete mockPins[id];
+        } else if (cleanNewPin) {
+          mockPins[id] = cleanNewPin;
+        }
+        sessionStorage.setItem('wm_mock_member_pins', JSON.stringify(mockPins));
+      } catch {
+        // ignore
+      }
+    }
+
+    mutateRecord('人員', editingMemberId ? 'patch' : 'upsert', id, payload);
 
     // 公裝攜帶車輛跟隨裝備負責人：當該隊員換車時，自動同步其負責公裝的攜帶車輛ID
     if (editingMemberId) {
@@ -398,8 +494,24 @@ export function TripTab() {
   }
 
   function deleteMember(m: Member) {
+    if (!isLeaderOrUnrestricted) {
+      showToast(`僅領隊（${leaderName}）可移除隊員`);
+      return;
+    }
     if (!window.confirm(`確定要移除隊員「${m.姓名}」嗎？`)) return;
-    mutateRecord('人員', 'delete', m.人員ID);
+    if (m.已設PIN) {
+      const pin = window.prompt(
+        `「${m.姓名}」已啟用 4 位數 PIN 保護，請輸入其個人 4 位數 PIN 碼確認刪除（若已忘記，請至試算表清空「個人PIN雜湊」後再刪）：`,
+      );
+      if (pin === null) return;
+      if (!isValidFourDigitPin(pin)) {
+        showToast('PIN 碼格式錯誤，必須為 4 位數字');
+        return;
+      }
+      mutateRecord('人員', 'delete', m.人員ID, { _verifyPin: pin.trim() });
+    } else {
+      mutateRecord('人員', 'delete', m.人員ID);
+    }
     showToast(`已移除隊員「${m.姓名}」`);
   }
 
@@ -597,6 +709,40 @@ export function TripTab() {
                   ))}
                 </select>
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 border-t border-emerald-200 dark:border-emerald-800/70">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                    領隊身分（刪除人車／訂餐綁定權限）
+                  </label>
+                  <select
+                    value={tripDraft.領隊ID || ''}
+                    onChange={(e) => setTripDraft({ ...tripDraft, 領隊ID: e.target.value })}
+                    className="input-field text-sm font-bold"
+                  >
+                    <option value="">— 不限制（全員皆可管理）—</option>
+                    {members.map((m) => (
+                      <option key={m.人員ID} value={m.人員ID}>
+                        {m.姓名}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                    結束後自動清除敏感個資（天，0 停用）
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={365}
+                    value={tripDraft.個資清除天數 ?? 30}
+                    onChange={(e) =>
+                      setTripDraft({ ...tripDraft, 個資清除天數: Number(e.target.value) })
+                    }
+                    className="input-field text-sm"
+                  />
+                </div>
+              </div>
             </div>
 
             <div className="flex gap-2 pt-1">
@@ -659,6 +805,26 @@ export function TripTab() {
             {trip?.備註 && (
               <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 px-3 py-2 text-xs font-medium text-amber-950 dark:text-amber-200">
                 {trip.備註}
+              </div>
+            )}
+
+            {(leaderName || purgeDays > 0 || trip?.個資已清除) && (
+              <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
+                {leaderName && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5">
+                    <Lock className="h-3 w-3 text-sky-700 dark:text-sky-400" />
+                    管理領隊：{leaderName}
+                  </span>
+                )}
+                {trip?.個資已清除 ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 px-2.5 py-0.5 text-emerald-900 dark:text-emerald-200">
+                    行程結束敏感個資已自動清除
+                  </span>
+                ) : purgeDays > 0 ? (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 dark:bg-slate-800 px-2.5 py-0.5">
+                    結束後 {purgeDays} 天自動清除敏感個資
+                  </span>
+                ) : null}
               </div>
             )}
 
@@ -1054,6 +1220,15 @@ export function TripTab() {
                         {m.綽號 && (
                           <span className="inline-flex items-center rounded-full bg-indigo-100 dark:bg-indigo-900/60 border border-indigo-200 dark:border-indigo-700 px-2.5 py-0.5 text-xs font-extrabold text-indigo-800 dark:text-indigo-200">
                             綽號：{m.綽號}
+                          </span>
+                        )}
+                        {m.已設PIN && (
+                          <span
+                            className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-900/50 border border-emerald-300 dark:border-emerald-700 px-2 py-0.5 text-xs font-extrabold text-emerald-900 dark:text-emerald-200"
+                            title="已啟用 4 位數 PIN 保護敏感資料修改（緊急讀取免 PIN）"
+                          >
+                            <Lock className="h-3 w-3 shrink-0" />
+                            PIN 保護
                           </span>
                         )}
                         <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
@@ -1698,6 +1873,94 @@ export function TripTab() {
                         className="input-field text-sm"
                       />
                     </div>
+                  </div>
+                )}
+              </div>
+
+              {/* 個人 4 位數 PIN 修改鎖（方案 A：只鎖修改敏感資料，不鎖緊急讀取） */}
+              <div className="rounded-xl border-2 border-indigo-200 dark:border-indigo-800/80 bg-indigo-50/50 dark:bg-indigo-950/25 p-3 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-indigo-950 dark:text-indigo-200">
+                  <Lock className="h-4 w-4 shrink-0 text-indigo-700 dark:text-indigo-400" />
+                  <span>
+                    個人 4 位數 PIN 修改鎖（
+                    {editingOriginalMember?.已設PIN ? '已啟用保護' : '選填，防止他人誤改'}）
+                  </span>
+                </div>
+                <p className="text-xs font-semibold text-slate-600 dark:text-slate-300 leading-relaxed">
+                  只鎖「修改」手機、緊急聯絡人、匯款帳號與醫療資料，<strong>不鎖緊急頁讀取</strong>（山難急救免 PIN 即可查看）。忘記 PIN 請領隊於試算表清空「個人PIN雜湊」重設。
+                </p>
+
+                {editingOriginalMember?.已設PIN ? (
+                  <div className="space-y-2.5">
+                    {memberNeedsPinVerify && (
+                      <div>
+                        <label className="mb-1 block text-xs font-extrabold text-rose-800 dark:text-rose-300">
+                          輸入目前 4 位數 PIN 碼驗證 *（本次有修改敏感資料或 PIN）
+                        </label>
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={4}
+                          pattern="\d{4}"
+                          required
+                          value={verifyPinInput}
+                          onChange={(e) =>
+                            setVerifyPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))
+                          }
+                          placeholder="請輸入 4 位數字"
+                          className="input-field text-sm font-mono tracking-widest"
+                        />
+                      </div>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 items-end">
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                          更換新 4 位數 PIN（選填）
+                        </label>
+                        <input
+                          type="password"
+                          inputMode="numeric"
+                          maxLength={4}
+                          disabled={clearPinChecked}
+                          value={newPinInput}
+                          onChange={(e) =>
+                            setNewPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))
+                          }
+                          placeholder="留空維持原 PIN"
+                          className="input-field text-sm font-mono tracking-widest disabled:opacity-50"
+                        />
+                      </div>
+                      <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-200">
+                        <input
+                          type="checkbox"
+                          checked={clearPinChecked}
+                          onChange={(e) => {
+                            setClearPinChecked(e.target.checked);
+                            if (e.target.checked) setNewPinInput('');
+                          }}
+                          className="h-5 w-5 accent-rose-700 shrink-0"
+                        />
+                        <span>移除此隊員的 PIN 保護</span>
+                      </label>
+                    </div>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                      設定個人 4 位數 PIN 碼（選填）
+                    </label>
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={4}
+                      value={newPinInput}
+                      onChange={(e) =>
+                        setNewPinInput(e.target.value.replace(/\D/g, '').slice(0, 4))
+                      }
+                      placeholder="例：2027（留空不設）"
+                      className="input-field text-sm font-mono tracking-widest"
+                    />
                   </div>
                 )}
               </div>

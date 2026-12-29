@@ -19,6 +19,7 @@ import { useApp } from '../../context/AppContext';
 import type { MealMode, MealPlanItem, Member, MemberOrderItem } from '../../types/schema';
 import { generateUniqueId } from '../../utils/id';
 import { resolveMealBagToggle } from '../../utils/mealBinding';
+import { canPerformLeaderAction } from '../../utils/memberPrivacy';
 import { MemberBadge } from '../layout/MemberBadge';
 import { ModalPortal } from '../common/ModalPortal';
 
@@ -42,6 +43,10 @@ export function MealsTab() {
   const memberOrders = data.訂餐租借;
   const trip = data.行程資訊[0];
   const bindMealAndBag = Boolean(trip?.訂餐綁定睡袋);
+  const canManageBinding = canPerformLeaderAction(trip, myMemberId);
+  const leaderName = trip?.領隊ID
+    ? members.find((m) => m.人員ID === trip.領隊ID)?.姓名 || trip.領隊ID
+    : '';
 
   const [subView, setSubView] = useState<'orders' | 'plans'>('orders');
   const [dayFilter, setDayFilter] = useState<string>('ALL');
@@ -188,6 +193,10 @@ export function MealsTab() {
 
   // --- 切換「綁定訂餐與睡袋（要訂餐就要訂睡袋）」 ---
   function toggleBindMealAndBag(checked: boolean) {
+    if (!canManageBinding) {
+      showToast(`此為全隊設定，僅領隊（${leaderName}）可變更`);
+      return;
+    }
     if (trip) {
       mutateRecord('行程資訊', 'patch', trip.行程ID, { 訂餐綁定睡袋: checked });
     } else {
@@ -484,15 +493,23 @@ export function MealsTab() {
             )}
 
             {/* 綁定訂餐與睡袋選項 */}
-            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+            <label
+              className={`flex min-h-[44px] items-center gap-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-extrabold text-slate-800 dark:text-slate-100 ${
+                canManageBinding ? 'cursor-pointer' : 'opacity-75 cursor-not-allowed'
+              }`}
+            >
               <input
                 type="checkbox"
                 checked={bindMealAndBag}
+                disabled={!canManageBinding}
                 onChange={(e) => toggleBindMealAndBag(e.target.checked)}
-                className="h-5 w-5 shrink-0 accent-indigo-700"
+                className="h-5 w-5 shrink-0 accent-indigo-700 disabled:opacity-60"
               />
               <Link2 className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
-              <span>綁定訂餐與睡袋（勾選訂餐自動租睡袋，取消訂餐一併取消）</span>
+              <span>
+                綁定訂餐與睡袋（勾選訂餐自動租睡袋，取消訂餐一併取消）
+                {!canManageBinding && leaderName ? ` · 僅領隊 ${leaderName} 可調整` : ''}
+              </span>
             </label>
 
             <div className="grid grid-cols-2 gap-2.5">
