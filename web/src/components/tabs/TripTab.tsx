@@ -111,6 +111,8 @@ export function TripTab() {
     匯款帳號: '',
     血型同意分享: false,
     血型: '',
+    藥物過敏: '',
+    慢性病史: '',
     性別: '',
     年紀: '',
   });
@@ -296,6 +298,8 @@ export function TripTab() {
       匯款帳號: '',
       血型同意分享: false,
       血型: '',
+      藥物過敏: '',
+      慢性病史: '',
       性別: '',
       年紀: '',
     });
@@ -319,6 +323,8 @@ export function TripTab() {
       匯款帳號: m.匯款帳號 || '',
       血型同意分享: Boolean(m.血型同意分享),
       血型: m.血型同意分享 ? m.血型 || '' : '',
+      藥物過敏: m.血型同意分享 ? m.藥物過敏 || '' : '',
+      慢性病史: m.血型同意分享 ? m.慢性病史 || '' : '',
       性別: m.性別 || '',
       年紀: m.年紀 !== undefined && m.年紀 !== null ? String(m.年紀) : '',
     });
@@ -349,6 +355,8 @@ export function TripTab() {
       匯款帳號: (memberDraft.匯款帳號 || '').trim(),
       血型同意分享: consentBlood,
       血型: consentBlood ? String(memberDraft.血型 || '').trim() : '',
+      藥物過敏: consentBlood ? String(memberDraft.藥物過敏 || '').trim() : '',
+      慢性病史: consentBlood ? String(memberDraft.慢性病史 || '').trim() : '',
       性別: (memberDraft.性別 || '').trim(),
       年紀: cleanedAge,
     });
@@ -1070,10 +1078,10 @@ export function TripTab() {
                       )}
                     </div>
 
-                    {/* 緊急聯絡人 */}
+                    {/* 緊急聯絡人（上下空間比照血型列） */}
                     {(m.緊急聯絡人 || m.緊急連絡人手機) && (
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-300/80 dark:border-rose-800/60 px-3 py-2 text-xs text-rose-950 dark:text-rose-200">
-                        <ShieldAlert className="h-4 w-4 shrink-0 text-rose-700 dark:text-rose-400" />
+                      <div className="inline-flex min-h-[44px] flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-300/80 dark:border-rose-800/60 px-3 py-1.5 text-xs text-rose-950 dark:text-rose-200">
+                        <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-rose-700 dark:text-rose-400" />
                         <span className="font-bold">
                           緊急聯絡：{m.緊急聯絡人 || '未填'}
                           {m.緊急聯絡人關係 ? `（${m.緊急聯絡人關係}）` : ''}
@@ -1081,7 +1089,7 @@ export function TripTab() {
                         {m.緊急連絡人手機 && (
                           <a
                             href={`tel:${m.緊急連絡人手機.replace(/[^0-9+]/g, '')}`}
-                            className="inline-flex min-h-[48px] items-center rounded-lg bg-white/80 dark:bg-slate-900/70 px-2.5 font-extrabold text-rose-800 dark:text-rose-200 underline"
+                            className="inline-flex items-center rounded-lg bg-white/80 dark:bg-slate-900/70 px-2 py-1 font-extrabold text-rose-800 dark:text-rose-200 underline"
                           >
                             {m.緊急連絡人手機}
                           </a>
@@ -1100,8 +1108,8 @@ export function TripTab() {
                       </div>
                     )}
 
-                    {/* 緊急血型（僅保留血型；須本人同意且預設遮蔽，點擊暫時顯示） */}
-                    {m.血型同意分享 && m.血型 && (
+                    {/* 緊急醫療（血型、藥物過敏、慢性病史；須本人同意且預設遮蔽，點擊暫時顯示） */}
+                    {m.血型同意分享 && (m.血型 || m.藥物過敏 || m.慢性病史) && (
                       <div>
                         <button
                           type="button"
@@ -1111,16 +1119,24 @@ export function TripTab() {
                               [m.人員ID]: !prev[m.人員ID],
                             }))
                           }
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 px-3 py-1.5 text-xs font-extrabold text-rose-900 dark:text-rose-200 active:scale-95"
+                          className="inline-flex min-h-[44px] flex-wrap items-center gap-1.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 px-3 py-1.5 text-left text-xs font-extrabold text-rose-900 dark:text-rose-200 active:scale-95"
                         >
-                          <Droplets className="h-3.5 w-3.5 text-rose-700 dark:text-rose-400" />
+                          <Droplets className="h-3.5 w-3.5 shrink-0 text-rose-700 dark:text-rose-400" />
                           <span>
-                            緊急血型：{revealedBloodIds[m.人員ID] ? `${m.血型} 型` : '●●（點按檢視）'}
+                            {revealedBloodIds[m.人員ID]
+                              ? [
+                                  m.血型 ? `血型：${m.血型}型` : '',
+                                  m.藥物過敏 ? `藥物過敏：${m.藥物過敏}` : '',
+                                  m.慢性病史 ? `慢性病史：${m.慢性病史}` : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')
+                              : '緊急醫療（血型／過敏／病史）：●●（點按檢視）'}
                           </span>
                           {revealedBloodIds[m.人員ID] ? (
-                            <EyeOff className="h-3.5 w-3.5" />
+                            <EyeOff className="h-3.5 w-3.5 shrink-0" />
                           ) : (
-                            <Eye className="h-3.5 w-3.5" />
+                            <Eye className="h-3.5 w-3.5 shrink-0" />
                           )}
                         </button>
                       </div>
@@ -1542,10 +1558,10 @@ export function TripTab() {
                 </div>
               </div>
 
-              {/* 個人基本與緊急應變資料（性別・年齡・血型） */}
+              {/* 個人基本與緊急應變資料（性別・年齡・血型・藥物過敏・慢性病史） */}
               <div className="rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/40 dark:bg-rose-950/20 p-3 space-y-2.5">
                 <div className="text-xs font-extrabold text-rose-900 dark:text-rose-200">
-                  個人基本與緊急應變資料（性別・年齡・血型）
+                  個人基本與緊急應變資料（性別・年齡・血型・過敏・病史）
                 </div>
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
@@ -1592,34 +1608,66 @@ export function TripTab() {
                         ...memberDraft,
                         血型同意分享: e.target.checked,
                         血型: e.target.checked ? memberDraft.血型 || '' : '',
+                        藥物過敏: e.target.checked ? memberDraft.藥物過敏 || '' : '',
+                        慢性病史: e.target.checked ? memberDraft.慢性病史 || '' : '',
                       })
                     }
                     className="mt-0.5 h-5 w-5 accent-rose-700 shrink-0"
                   />
                   <span>
-                    已取得隊員本人同意，分享「血型」供本趟行程緊急救難使用（畫面預設遮蔽、登出時會一併清除本機快取）
+                    已取得隊員本人同意，分享「血型、藥物過敏、慢性病史」供本趟行程緊急救難使用（畫面預設遮蔽、登出時會一併清除本機快取）
                   </span>
                 </label>
 
                 {memberDraft.血型同意分享 && (
-                  <div>
-                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                      血型
-                    </label>
-                    <select
-                      value={memberDraft.血型 || ''}
-                      onChange={(e) =>
-                        setMemberDraft({ ...memberDraft, 血型: e.target.value as BloodType })
-                      }
-                      className="input-field text-sm font-bold"
-                    >
-                      <option value="">— 不填寫 —</option>
-                      <option value="A">A 型</option>
-                      <option value="B">B 型</option>
-                      <option value="O">O 型</option>
-                      <option value="AB">AB 型</option>
-                      <option value="未知">不確定／未知</option>
-                    </select>
+                  <div className="space-y-2.5">
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                        血型
+                      </label>
+                      <select
+                        value={memberDraft.血型 || ''}
+                        onChange={(e) =>
+                          setMemberDraft({ ...memberDraft, 血型: e.target.value as BloodType })
+                        }
+                        className="input-field text-sm font-bold"
+                      >
+                        <option value="">— 不填寫 —</option>
+                        <option value="A">A 型</option>
+                        <option value="B">B 型</option>
+                        <option value="O">O 型</option>
+                        <option value="AB">AB 型</option>
+                        <option value="未知">不確定／未知</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                        藥物過敏（選填）
+                      </label>
+                      <input
+                        type="text"
+                        value={memberDraft.藥物過敏 || ''}
+                        onChange={(e) =>
+                          setMemberDraft({ ...memberDraft, 藥物過敏: e.target.value })
+                        }
+                        placeholder="例：無、盤尼西林、NSAIDs 止痛藥..."
+                        className="input-field text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                        慢性病史（選填）
+                      </label>
+                      <input
+                        type="text"
+                        value={memberDraft.慢性病史 || ''}
+                        onChange={(e) =>
+                          setMemberDraft({ ...memberDraft, 慢性病史: e.target.value })
+                        }
+                        placeholder="例：無、氣喘、高血壓、心律不整..."
+                        className="input-field text-sm"
+                      />
+                    </div>
                   </div>
                 )}
               </div>

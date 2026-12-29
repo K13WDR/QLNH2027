@@ -134,6 +134,7 @@ export function createMockData(): AllSheetsData {
         山區緯度: 24.0600,
         山區經度: 121.2797,
         總集合地圖連結: 'https://www.google.com/maps/search/?api=1&query=南投埔里地理中心碑+7-11',
+        訂餐綁定睡袋: false,
       },
     ],
     車輛: [
@@ -177,6 +178,8 @@ export function createMockData(): AllSheetsData {
         匯款帳號: '00412345678901',
         血型同意分享: true,
         血型: 'O',
+        藥物過敏: '無',
+        慢性病史: '無',
         性別: '男',
         年紀: '34',
         綽號: '岳哥',

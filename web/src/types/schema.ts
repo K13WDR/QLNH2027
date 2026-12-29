@@ -38,6 +38,7 @@ export interface TripInfo {
   山區緯度?: number;
   山區經度?: number;
   總集合地圖連結?: string; // 選填：Google Maps 網址
+  訂餐綁定睡袋?: boolean; // 勾選後：要訂餐就要訂睡袋
 }
 
 export interface Vehicle {
@@ -67,9 +68,11 @@ export interface Member {
   緊急連絡人手機: string;
   銀行代碼?: string;
   匯款帳號?: string;
-  /** 緊急應變血型（僅保留血型；選填且須經當事人同意分享，畫面預設遮蔽） */
+  /** 緊急應變醫療資料（血型、藥物過敏、慢性病史；選填且須經當事人同意分享，畫面預設遮蔽） */
   血型同意分享?: boolean;
   血型?: BloodType | string;
+  藥物過敏?: string;
+  慢性病史?: string;
   性別?: string;
   年紀?: string;
   綽號?: string;

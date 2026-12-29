@@ -138,7 +138,7 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
   }, [smsRecipient, smsDraftBody]);
 
   const consentedBloodMembers = useMemo(
-    () => members.filter((m) => m.血型同意分享 && m.血型),
+    () => members.filter((m) => m.血型同意分享 && (m.血型 || m.藥物過敏 || m.慢性病史)),
     [members],
   );
 
@@ -431,31 +431,40 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
           </section>
         )}
 
-        {/* 5. 同意分享之隊員血型快查（預設遮蔽，僅供緊急應變） */}
+        {/* 5. 同意分享之隊員緊急醫療快查（預設遮蔽，僅供緊急應變） */}
         {consentedBloodMembers.length > 0 && (
           <section className="rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
-                隊員緊急血型（僅顯示本人同意分享者，預設遮蔽）
+                隊員緊急醫療（血型／藥物過敏／慢性病史，預設遮蔽）
               </span>
               <button
                 type="button"
                 onClick={() => setShowBloodTypes((v) => !v)}
-                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-300 dark:border-slate-600 px-3 py-1.5 text-xs font-extrabold text-slate-800 dark:text-slate-100"
+                className="inline-flex min-h-[44px] shrink-0 items-center gap-1 rounded-xl border border-slate-300 dark:border-slate-600 px-3 py-1.5 text-xs font-extrabold text-slate-800 dark:text-slate-100"
               >
                 {showBloodTypes ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                {showBloodTypes ? '隱藏血型' : '點擊顯示'}
+                {showBloodTypes ? '隱藏資料' : '點擊顯示'}
               </button>
             </div>
             <div className="flex flex-wrap gap-2">
-              {consentedBloodMembers.map((m) => (
-                <span
-                  key={m.人員ID}
-                  className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-3 py-1.5 text-xs font-extrabold text-rose-950 dark:text-rose-200"
-                >
-                  {m.姓名}：{showBloodTypes ? `${m.血型} 型` : '●●'}
-                </span>
-              ))}
+              {consentedBloodMembers.map((m) => {
+                const detailText = [
+                  m.血型 ? `血型 ${m.血型}型` : '',
+                  m.藥物過敏 ? `過敏：${m.藥物過敏}` : '',
+                  m.慢性病史 ? `病史：${m.慢性病史}` : '',
+                ]
+                  .filter(Boolean)
+                  .join('｜');
+                return (
+                  <span
+                    key={m.人員ID}
+                    className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-3 py-1.5 text-xs font-extrabold text-rose-950 dark:text-rose-200"
+                  >
+                    {m.姓名}：{showBloodTypes ? detailText : '●●'}
+                  </span>
+                );
+              })}
             </div>
           </section>
         )}

@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   Edit3,
+  Link2,
   Plus,
   Scale,
   ShoppingBasket,
@@ -38,6 +39,8 @@ export function MealsTab() {
   const vehicles = data.車輛;
   const mealPlans = data.餐食規劃;
   const memberOrders = data.訂餐租借;
+  const trip = data.行程資訊[0];
+  const bindMealAndBag = Boolean(trip?.訂餐綁定睡袋);
 
   const [subView, setSubView] = useState<'orders' | 'plans'>('orders');
   const [dayFilter, setDayFilter] = useState<string>('ALL');
@@ -182,19 +185,61 @@ export function MealsTab() {
     };
   }, [mealPlans]);
 
+  // --- 切換「綁定訂餐與睡袋（要訂餐就要訂睡袋）」 ---
+  function toggleBindMealAndBag(checked: boolean) {
+    if (trip) {
+      mutateRecord('行程資訊', 'patch', trip.行程ID, { 訂餐綁定睡袋: checked });
+    } else {
+      mutateRecord('行程資訊', 'upsert', 'T01', { 訂餐綁定睡袋: checked });
+    }
+
+    if (checked) {
+      let synced = 0;
+      for (const m of members) {
+        const ord = orderMap.get(m.人員ID);
+        if (ord?.是否訂餐 && !ord.是否租睡袋) {
+          mutateRecord('訂餐租借', 'patch', m.人員ID, { 是否租睡袋: true });
+          synced += 1;
+        }
+      }
+      showToast(
+        synced > 0
+          ? `已開啟綁定（要訂餐就要訂睡袋），並自動為 ${synced} 位訂餐隊員勾選租睡袋`
+          : '已開啟綁定：勾選訂餐將自動勾選租睡袋',
+      );
+    } else {
+      showToast('已取消訂餐與租睡袋綁定，可各自獨立勾選');
+    }
+  }
+
   // --- 訂餐／租睡袋一鍵切換（欄位級 patch，不覆蓋他欄） ---
   function toggleOrderField(memberId: string, field: '是否訂餐' | '是否租睡袋') {
     const existing = orderMap.get(memberId);
     const nextVal = !Boolean(existing?.[field]);
 
+    if (bindMealAndBag && field === '是否租睡袋' && !nextVal && existing?.是否訂餐) {
+      showToast('已啟用「要訂餐就要訂睡袋」，請先取消訂餐才能取消租睡袋');
+      return;
+    }
+
+    const patch: Record<string, unknown> = { [field]: nextVal };
+    if (bindMealAndBag && field === '是否訂餐' && nextVal) {
+      patch.是否租睡袋 = true;
+    }
+
     if (existing) {
-      mutateRecord('訂餐租借', 'patch', memberId, { [field]: nextVal });
+      mutateRecord('訂餐租借', 'patch', memberId, patch);
     } else {
       mutateRecord('訂餐租借', 'upsert', memberId, {
         是否訂餐: field === '是否訂餐' ? nextVal : false,
         訂餐餐別備註: '',
         飲食習慣: '葷食',
-        是否租睡袋: field === '是否租睡袋' ? nextVal : false,
+        是否租睡袋:
+          field === '是否租睡袋'
+            ? nextVal
+            : bindMealAndBag && field === '是否訂餐' && nextVal
+              ? true
+              : false,
         租借晚數與備註: '',
       });
     }
@@ -224,8 +269,11 @@ export function MealsTab() {
     const exists = orderMap.has(editingOrderMember.人員ID);
     const mealAmt = Math.max(0, Math.round(Number(orderDraft.訂餐金額) || 0));
     const bagAmt = Math.max(0, Math.round(Number(orderDraft.租睡袋金額) || 0));
+    const finalWantBag =
+      bindMealAndBag && orderDraft.是否訂餐 ? true : Boolean(orderDraft.是否租睡袋);
     mutateRecord('訂餐租借', exists ? 'patch' : 'upsert', editingOrderMember.人員ID, {
       ...orderDraft,
+      是否租睡袋: finalWantBag,
       訂餐餐別備註: orderDraft.訂餐餐別備註.trim(),
       飲食習慣: orderDraft.飲食習慣.trim() || '葷食',
       租借晚數與備註: orderDraft.租借晚數與備註.trim(),
@@ -441,6 +489,18 @@ export function MealsTab() {
               </div>
             )}
 
+            {/* 綁定訂餐與睡袋選項 */}
+            <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-900 px-3 py-2 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+              <input
+                type="checkbox"
+                checked={bindMealAndBag}
+                onChange={(e) => toggleBindMealAndBag(e.target.checked)}
+                className="h-5 w-5 shrink-0 accent-indigo-700"
+              />
+              <Link2 className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+              <span>綁定訂餐與睡袋（勾選後，要訂餐就要訂睡袋）</span>
+            </label>
+
             <div className="grid grid-cols-2 gap-2.5">
               <div className="rounded-xl bg-white dark:bg-slate-900 p-3 border border-slate-200 dark:border-slate-800">
                 <div className="flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-300">
@@ -582,7 +642,7 @@ export function MealsTab() {
                       type="button"
                       onClick={() => toggleOrderField(m.人員ID, '是否租睡袋')}
                       aria-pressed={wantBag}
-                      className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl border-2 px-3 py-2 text-sm font-extrabold transition-all active:scale-[0.97] ${
+                      className={`flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border-2 px-3 py-2 text-sm font-extrabold transition-all active:scale-[0.97] ${
                         wantBag
                           ? 'border-indigo-700 bg-indigo-700 text-white dark:border-indigo-400 dark:bg-indigo-400 dark:text-slate-950 shadow-sm'
                           : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
@@ -590,6 +650,9 @@ export function MealsTab() {
                     >
                       <BedDouble className={`h-4 w-4 shrink-0 ${wantBag ? '' : 'opacity-75'}`} />
                       <span>{wantBag ? '✓ 租睡袋' : '自備睡袋'}</span>
+                      {bindMealAndBag && wantMeal && (
+                        <Link2 className="h-3.5 w-3.5 shrink-0 opacity-90" aria-label="與訂餐綁定" />
+                      )}
                     </button>
                   </div>
 
@@ -865,7 +928,14 @@ export function MealsTab() {
                   type="button"
                   onClick={() => {
                     setOrderDirty(true);
-                    setOrderDraft((prev) => ({ ...prev, 是否訂餐: !prev.是否訂餐 }));
+                    setOrderDraft((prev) => {
+                      const nextMeal = !prev.是否訂餐;
+                      return {
+                        ...prev,
+                        是否訂餐: nextMeal,
+                        是否租睡袋: bindMealAndBag && nextMeal ? true : prev.是否租睡袋,
+                      };
+                    });
                   }}
                   className={`flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border-2 text-sm font-extrabold ${
                     orderDraft.是否訂餐
@@ -880,6 +950,10 @@ export function MealsTab() {
                 <button
                   type="button"
                   onClick={() => {
+                    if (bindMealAndBag && orderDraft.是否訂餐 && orderDraft.是否租睡袋) {
+                      showToast('已啟用「要訂餐就要訂睡袋」，請先取消訂餐才能取消租睡袋');
+                      return;
+                    }
                     setOrderDirty(true);
                     setOrderDraft((prev) => ({ ...prev, 是否租睡袋: !prev.是否租睡袋 }));
                   }}
@@ -891,8 +965,16 @@ export function MealsTab() {
                 >
                   <BedDouble className="h-4 w-4" />
                   {orderDraft.是否租睡袋 ? '✓ 租睡袋' : '自備睡袋'}
+                  {bindMealAndBag && orderDraft.是否訂餐 && (
+                    <Link2 className="h-3.5 w-3.5 shrink-0 opacity-90" />
+                  )}
                 </button>
               </div>
+              {bindMealAndBag && (
+                <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                  已啟用「要訂餐就要訂睡袋」：勾選要訂餐會自動綁定租睡袋。
+                </div>
+              )}
 
               <div>
                 <label className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">

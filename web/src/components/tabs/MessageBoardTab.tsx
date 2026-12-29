@@ -1,19 +1,28 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Backpack,
   Bell,
   BellOff,
   BellRing,
+  Car,
+  Footprints,
   Image as ImageIcon,
   ImagePlus,
   Info,
   Loader2,
   MapPin,
+  Megaphone,
+  MessageCircle,
   MessageSquareText,
   Navigation,
   Pin,
   PinOff,
+  Radio,
   RefreshCw,
   Send,
+  ShieldCheck,
+  Snowflake,
+  Tent,
   Trash2,
   X,
 } from 'lucide-react';
@@ -31,30 +40,38 @@ import { ModalPortal } from '../common/ModalPortal';
 
 const CATEGORIES: BoardCategory[] = ['公告', '集合交通', '裝備討論', '即時回報', '一般'];
 
-const GPS_CHECKIN_PRESETS = [
+const CATEGORY_ICON: Record<BoardCategory, React.ComponentType<{ className?: string }>> = {
+  公告: Megaphone,
+  集合交通: Car,
+  裝備討論: Backpack,
+  即時回報: Radio,
+  一般: MessageCircle,
+};
+
+const GPS_CHECKIN_PRESETS: Array<{
+  label: string;
+  text: string;
+  Icon: React.ComponentType<{ className?: string }>;
+}> = [
   {
     label: '抵登山口',
     text: '已抵達登山口，準備起登！',
-    btnClass:
-      'border-sky-400 bg-sky-100 text-sky-950 dark:border-sky-600 dark:bg-sky-950/70 dark:text-sky-200',
+    Icon: Footprints,
   },
   {
     label: '抵山莊營地',
     text: '已抵達山莊／營地，全員狀況良好！',
-    btnClass:
-      'border-indigo-400 bg-indigo-100 text-indigo-950 dark:border-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-200',
+    Icon: Tent,
   },
   {
     label: '雪況回報',
     text: '現場雪況／結冰回報：',
-    btnClass:
-      'border-amber-400 bg-amber-100 text-amber-950 dark:border-amber-600 dark:bg-amber-950/70 dark:text-amber-200',
+    Icon: Snowflake,
   },
   {
     label: '平安下山',
     text: '全員已平安下山抵登山口，報平安！',
-    btnClass:
-      'border-emerald-400 bg-emerald-100 text-emerald-950 dark:border-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-200',
+    Icon: ShieldCheck,
   },
 ];
 
@@ -362,25 +379,29 @@ export function MessageBoardTab() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-2.5">
-          {/* 類別快選（可自動換行，確保目前選項永遠可見不被擠出畫面外） */}
+          {/* 類別快選（各類附區分圖示，自動換行確保目前選項永遠可見） */}
           <div className="flex flex-wrap gap-2">
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setCategory(cat)}
-                className={`min-h-[44px] rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-all ${
-                  category === cat
-                    ? 'bg-slate-900 text-white dark:bg-sky-400 dark:text-slate-950 ring-2 ring-sky-500/40'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
-                }`}
-              >
-                {cat}
-              </button>
-            ))}
+            {CATEGORIES.map((cat) => {
+              const CatIcon = CATEGORY_ICON[cat];
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setCategory(cat)}
+                  className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-all ${
+                    category === cat
+                      ? 'bg-slate-900 text-white dark:bg-sky-400 dark:text-slate-950 ring-2 ring-sky-500/40'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
+                  }`}
+                >
+                  <CatIcon className="h-3.5 w-3.5 shrink-0" />
+                  <span>{cat}</span>
+                </button>
+              );
+            })}
           </div>
 
-          {/* GPS 衛星座標一鍵打卡回報（離線可用） */}
+          {/* GPS 衛星座標一鍵打卡回報（各自不同圖示、統一配色，離線可用） */}
           <div className="space-y-1">
             <div className="flex items-center gap-1 text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
               <Navigation className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
@@ -388,17 +409,21 @@ export function MessageBoardTab() {
               {locatingGps && <Loader2 className="h-3 w-3 animate-spin text-sky-600" />}
             </div>
             <div className="flex flex-wrap gap-1.5 pb-0.5">
-              {GPS_CHECKIN_PRESETS.map((preset) => (
-                <button
-                  key={preset.label}
-                  type="button"
-                  disabled={locatingGps}
-                  onClick={() => handleGpsQuickFill(preset.text)}
-                  className={`min-h-[40px] rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold active:scale-95 disabled:opacity-60 ${preset.btnClass}`}
-                >
-                  {preset.label}
-                </button>
-              ))}
+              {GPS_CHECKIN_PRESETS.map((preset) => {
+                const PresetIcon = preset.Icon;
+                return (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    disabled={locatingGps}
+                    onClick={() => handleGpsQuickFill(preset.text)}
+                    className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 px-3 py-1.5 text-xs font-extrabold text-slate-800 dark:text-slate-100 active:scale-95 disabled:opacity-60"
+                  >
+                    <PresetIcon className="h-3.5 w-3.5 shrink-0 text-slate-600 dark:text-slate-300" />
+                    <span>{preset.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -501,18 +526,22 @@ export function MessageBoardTab() {
         </button>
         {CATEGORIES.map((cat) => {
           const cnt = messages.filter((m) => m.類別 === cat).length;
+          const CatIcon = CATEGORY_ICON[cat];
           return (
             <button
               key={cat}
               type="button"
               onClick={() => setFilterCat(cat)}
-              className={`min-h-[44px] rounded-full px-3.5 py-1.5 text-xs font-extrabold ${
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold ${
                 filterCat === cat
                   ? 'bg-slate-900 text-white dark:bg-sky-400 dark:text-slate-950'
                   : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
               }`}
             >
-              {cat} {cnt > 0 ? `(${cnt})` : ''}
+              <CatIcon className="h-3.5 w-3.5 shrink-0" />
+              <span>
+                {cat} {cnt > 0 ? `(${cnt})` : ''}
+              </span>
             </button>
           );
         })}
@@ -553,13 +582,20 @@ export function MessageBoardTab() {
                       vehicles={vehicles}
                       showCarName
                     />
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
-                        CATEGORY_STYLE[msg.類別] || CATEGORY_STYLE['一般']
-                      }`}
-                    >
-                      {msg.類別 || '一般'}
-                    </span>
+                    {(() => {
+                      const BadgeIcon =
+                        CATEGORY_ICON[(msg.類別 as BoardCategory) || '一般'] || MessageCircle;
+                      return (
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                            CATEGORY_STYLE[msg.類別] || CATEGORY_STYLE['一般']
+                          }`}
+                        >
+                          <BadgeIcon className="h-3 w-3 shrink-0" />
+                          <span>{msg.類別 || '一般'}</span>
+                        </span>
+                      );
+                    })()}
                     <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                       {formatMsgTime(msg.時間)}
                     </span>
