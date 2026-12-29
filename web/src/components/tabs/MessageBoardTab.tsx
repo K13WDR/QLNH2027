@@ -307,9 +307,9 @@ export function MessageBoardTab() {
 
       {/* 2. 發布留言表單（支援文字 + 壓縮圖片張貼） */}
       <section className="editable-surface p-3.5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
-            <span>發言身分：</span>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+            <span className="whitespace-nowrap">發言身分：</span>
             {myMemberId ? (
               <button type="button" onClick={openIdentityPicker} className="active:scale-95">
                 <MemberBadge
@@ -334,7 +334,7 @@ export function MessageBoardTab() {
             type="button"
             onClick={() => void syncNow()}
             disabled={syncState === 'syncing'}
-            className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 dark:text-sky-300"
+            className="inline-flex min-h-[44px] shrink-0 whitespace-nowrap items-center gap-1 text-xs font-bold text-sky-700 dark:text-sky-300"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${syncState === 'syncing' ? 'animate-spin' : ''}`} />
             檢查新留言
@@ -367,14 +367,14 @@ export function MessageBoardTab() {
               <span>GPS 座標快速打卡（無網路也可抓衛星座標與海拔）</span>
               {locatingGps && <Loader2 className="h-3 w-3 animate-spin text-sky-600" />}
             </div>
-            <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+            <div className="flex flex-wrap gap-1.5 pb-0.5">
               {GPS_CHECKIN_PRESETS.map((preset) => (
                 <button
                   key={preset.label}
                   type="button"
                   disabled={locatingGps}
                   onClick={() => handleGpsQuickFill(preset.text)}
-                  className="shrink-0 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50/80 dark:bg-emerald-950/40 px-2.5 py-1.5 text-xs font-extrabold text-emerald-900 dark:text-emerald-200 active:scale-95 disabled:opacity-60"
+                  className="min-h-[44px] rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50/80 dark:bg-emerald-950/40 px-2.5 py-1.5 text-xs font-extrabold text-emerald-900 dark:text-emerald-200 active:scale-95 disabled:opacity-60"
                 >
                   {preset.label}
                 </button>

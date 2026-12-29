@@ -31,7 +31,7 @@ export function BottomNav({ activeTab, unreadBoardCount, onChange }: BottomNavPr
       aria-label="主導覽列"
       className="fixed bottom-0 left-0 right-0 z-30 safe-bottom border-t-2 border-slate-300 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md"
     >
-      {/* 寬螢幕 7 格均分；320px 窄螢幕或 130% 放大字體時保底 52px 寬並平滑橫滑，絕不擠壓或截斷 */}
+      {/* 320px/360px 窄螢幕 7 格全數可見不裁切；130% 超大字體若寬度不足則自動平滑橫滑 */}
       <div className="mx-auto flex max-w-2xl overflow-x-auto no-scrollbar">
         {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
           const isActive = activeTab === key;
@@ -42,14 +42,14 @@ export function BottomNav({ activeTab, unreadBoardCount, onChange }: BottomNavPr
               type="button"
               onClick={() => onChange(key)}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex min-h-[60px] min-w-[52px] flex-1 flex-col items-center justify-center gap-0.5 px-1 py-1.5 transition-colors active:bg-slate-100 dark:active:bg-slate-800 ${
+              className={`relative flex min-h-[58px] min-w-[44px] flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 transition-colors active:bg-slate-100 dark:active:bg-slate-800 ${
                 isActive
                   ? 'text-sky-800 dark:text-sky-300'
                   : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
               <div
-                className={`relative flex items-center justify-center rounded-2xl px-2.5 py-1 transition-all ${
+                className={`relative flex items-center justify-center rounded-2xl px-2 py-1 transition-all ${
                   isActive
                     ? 'bg-sky-100 dark:bg-sky-900/60 ring-1 ring-sky-400 dark:ring-sky-500'
                     : ''

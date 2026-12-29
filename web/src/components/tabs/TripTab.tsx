@@ -535,7 +535,7 @@ export function TripTab() {
                     {trip?.出發日期 || '未定'} ~ {trip?.結束日期 || '未定'}
                   </span>
                   {trip?.天數 ? (
-                    <span className="ml-2 rounded-full bg-sky-100 dark:bg-sky-900/60 px-2 py-0.5 text-xs font-bold text-sky-800 dark:text-sky-200">
+                    <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-sky-100 dark:bg-sky-900/60 px-2 py-0.5 text-xs font-bold text-sky-800 dark:text-sky-200">
                       共 {trip.天數} 天
                     </span>
                   ) : null}
@@ -906,36 +906,59 @@ export function TripTab() {
             {members.map((m) => (
                 <div
                   key={m.人員ID}
-                  className="flex items-start justify-between gap-3 px-4 py-3"
+                  className="px-4 py-3 space-y-2"
                 >
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <MemberBadge
-                        memberId={m.人員ID}
-                        members={members}
-                        vehicles={vehicles}
-                        showCarName
-                        size="md"
-                      />
-                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-600 dark:text-slate-300">
-                        {m.人員ID} · {m.出發地 || '未填出發地'}
-                      </span>
+                  {/* 頂部列：姓名徽章 + 編輯／刪除按鈕（窄螢幕自動換行絕不重疊） */}
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1 space-y-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <MemberBadge
+                          memberId={m.人員ID}
+                          members={members}
+                          vehicles={vehicles}
+                          showCarName
+                          size="md"
+                        />
+                        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                          {m.人員ID} · {m.出發地 || '未填出發地'}
+                        </span>
+                      </div>
+                      {m.角色備註 && (
+                        <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                          {m.角色備註}
+                        </div>
+                      )}
                     </div>
 
-                    {m.角色備註 && (
-                      <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                        {m.角色備註}
-                      </div>
-                    )}
+                    <div className="flex shrink-0 items-center gap-2.5 ml-auto">
+                      <button
+                        type="button"
+                        onClick={() => openEditMember(m)}
+                        className="icon-btn text-slate-800 dark:text-slate-100"
+                        aria-label={`編輯${m.姓名}`}
+                      >
+                        <Edit3 className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => deleteMember(m)}
+                        className="icon-btn text-rose-700 dark:text-rose-400"
+                        aria-label={`移除${m.姓名}`}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
 
-                    {/* 手機（≥ 48px 觸控高度） */}
+                  <div className="min-w-0 space-y-1.5">
+                    {/* 手機（≥ 48px 觸控高度且號碼不斷行） */}
                     <div className="flex flex-wrap items-center gap-2 text-sm">
                       {m.手機 ? (
                         <a
                           href={`tel:${m.手機.replace(/[^0-9+]/g, '')}`}
-                          className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 px-3 py-2 font-extrabold text-sky-800 dark:text-sky-200 active:scale-95"
+                          className="inline-flex min-h-[48px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 px-3 py-2 font-extrabold text-sky-800 dark:text-sky-200 active:scale-95"
                         >
-                          <Phone className="h-4 w-4" />
+                          <Phone className="h-4 w-4 shrink-0" />
                           {m.手機}
                         </a>
                       ) : (
@@ -1001,25 +1024,6 @@ export function TripTab() {
                         </button>
                       </div>
                     )}
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => openEditMember(m)}
-                      className="icon-btn text-slate-800 dark:text-slate-100"
-                      aria-label={`編輯${m.姓名}`}
-                    >
-                      <Edit3 className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteMember(m)}
-                      className="icon-btn text-rose-700 dark:text-rose-400"
-                      aria-label={`移除${m.姓名}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
                   </div>
                 </div>
             ))}
