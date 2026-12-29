@@ -1,5 +1,6 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  AtSign,
   Backpack,
   Bell,
   BellOff,
@@ -35,6 +36,11 @@ import {
 import { formatTaiwanDateTime } from '../../utils/date';
 import { generateUniqueId } from '../../utils/id';
 import { compressImageForSheet } from '../../utils/imageCompress';
+import {
+  checkMessageMentions,
+  MENTION_ALL_TOKEN,
+  parseMentionSegments,
+} from '../../utils/mentions';
 import { MemberBadge } from '../layout/MemberBadge';
 import { ModalPortal } from '../common/ModalPortal';
 
@@ -129,6 +135,10 @@ export function MessageBoardTab() {
   const [category, setCategory] = useState<BoardCategory>('一般');
   const [pinNew, setPinNew] = useState(false);
   const [showNotifyHelp, setShowNotifyHelp] = useState(false);
+  const [showMentionBar, setShowMentionBar] = useState(false);
+  const [atQuery, setAtQuery] = useState<{ start: number; end: number; query: string } | null>(
+    null,
+  );
 
   // 圖片附加與燈箱預覽 + GPS 打卡
   const [imageDataUrl, setImageDataUrl] = useState<string>('');
@@ -138,6 +148,94 @@ export function MessageBoardTab() {
   const [loadingMsgImageId, setLoadingMsgImageId] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+
+  const meMember = useMemo(
+    () => members.find((m) => m.人員ID === myMemberId),
+    [members, myMemberId],
+  );
+
+  const mentionMeCount = useMemo(() => {
+    return messages.filter((m) => {
+      const { mentionsAll, mentionsMe } = checkMessageMentions(m.內容 || '', meMember);
+      return mentionsAll || mentionsMe;
+    }).length;
+  }, [messages, meMember]);
+
+  // 依游標前正在輸入的 `@關鍵字` 篩選提及候選
+  const atSuggestions = useMemo(() => {
+    if (!atQuery) return [];
+    const q = atQuery.query.trim().toLowerCase();
+    const list: Array<{ key: string; label: string; token: string; isAll?: boolean }> = [];
+    if (!q || '所有人'.includes(q) || 'all'.includes(q)) {
+      list.push({ key: 'ALL', label: '所有人（全體隊員）', token: MENTION_ALL_TOKEN, isAll: true });
+    }
+    for (const m of members) {
+      const nameMatch = (m.姓名 || '').toLowerCase().includes(q);
+      const nickMatch = (m.綽號 || '').toLowerCase().includes(q);
+      if (!q || nameMatch || nickMatch) {
+        list.push({
+          key: m.人員ID,
+          label: m.綽號 ? `${m.姓名}（${m.綽號}）` : m.姓名,
+          token: `@${m.姓名}`,
+        });
+      }
+    }
+    return list;
+  }, [atQuery, members]);
+
+  function updateAtQueryFromInput(val: string, cursorPos: number | null) {
+    if (cursorPos === null) {
+      setAtQuery(null);
+      return;
+    }
+    const beforeCursor = val.slice(0, cursorPos);
+    const match = beforeCursor.match(/@([^\s@]{0,20})$/);
+    if (match) {
+      setAtQuery({
+        start: cursorPos - match[0].length,
+        end: cursorPos,
+        query: match[1],
+      });
+    } else {
+      setAtQuery(null);
+    }
+  }
+
+  function insertMentionToken(token: string, replaceActiveQuery = false) {
+    const el = textareaRef.current;
+    const insertStr = `${token} `;
+
+    if (replaceActiveQuery && atQuery) {
+      const next = content.slice(0, atQuery.start) + insertStr + content.slice(atQuery.end);
+      const nextPos = atQuery.start + insertStr.length;
+      setContent(next);
+      setAtQuery(null);
+      requestAnimationFrame(() => {
+        if (el) {
+          el.focus();
+          el.setSelectionRange(nextPos, nextPos);
+        }
+      });
+      return;
+    }
+
+    if (el) {
+      const start = el.selectionStart ?? content.length;
+      const end = el.selectionEnd ?? content.length;
+      const prefixSpace = start > 0 && !/\s$/.test(content.slice(0, start)) ? ' ' : '';
+      const next = content.slice(0, start) + prefixSpace + insertStr + content.slice(end);
+      const nextPos = start + prefixSpace.length + insertStr.length;
+      setContent(next);
+      setAtQuery(null);
+      requestAnimationFrame(() => {
+        el.focus();
+        el.setSelectionRange(nextPos, nextPos);
+      });
+    } else {
+      setContent((prev) => (prev ? `${prev.trimEnd()} ${insertStr}` : insertStr));
+    }
+  }
 
   async function handleLoadLazyMessageImage(msg: BoardMessage) {
     setLoadingMsgImageId(msg.留言ID);
@@ -155,13 +253,20 @@ export function MessageBoardTab() {
 
   const sortedMessages = useMemo(() => {
     const filtered =
-      filterCat === 'ALL' ? messages : messages.filter((m) => m.類別 === filterCat);
+      filterCat === 'ALL'
+        ? messages
+        : filterCat === 'MENTIONS_ME'
+          ? messages.filter((m) => {
+              const { mentionsAll, mentionsMe } = checkMessageMentions(m.內容 || '', meMember);
+              return mentionsAll || mentionsMe;
+            })
+          : messages.filter((m) => m.類別 === filterCat);
 
     return [...filtered].sort((a, b) => {
       if (a.置頂 !== b.置頂) return a.置頂 ? -1 : 1;
       return String(b.時間 || '').localeCompare(String(a.時間 || ''));
     });
-  }, [messages, filterCat]);
+  }, [messages, filterCat, meMember]);
 
   async function handlePickImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -427,13 +532,91 @@ export function MessageBoardTab() {
             </div>
           </div>
 
+          {/* @ 提及隊友快捷列（@所有人 與 @特定人，也可於輸入框直接打 @） */}
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => insertMentionToken(MENTION_ALL_TOKEN)}
+                className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/40 px-2.5 py-1 text-xs font-extrabold text-rose-800 dark:text-rose-200 active:scale-95"
+              >
+                <AtSign className="h-3.5 w-3.5 shrink-0" />
+                <span>所有人</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowMentionBar((v) => !v)}
+                className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-extrabold active:scale-95 ${
+                  showMentionBar
+                    ? 'border-sky-500 bg-sky-100 text-sky-900 dark:border-sky-500 dark:bg-sky-950/60 dark:text-sky-200'
+                    : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                <AtSign className="h-3.5 w-3.5 shrink-0" />
+                <span>{showMentionBar ? '收合隊員清單' : '提及特定人'}</span>
+              </button>
+            </div>
+
+            {showMentionBar && (
+              <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-950/50 p-2">
+                {members.map((m) => (
+                  <button
+                    key={m.人員ID}
+                    type="button"
+                    onClick={() => insertMentionToken(`@${m.姓名}`)}
+                    className="inline-flex min-h-[36px] items-center gap-1 rounded-full border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-bold text-slate-800 dark:text-slate-100 active:scale-95"
+                  >
+                    <span>@{m.姓名}</span>
+                    {m.綽號 && (
+                      <span className="text-indigo-700 dark:text-indigo-300">({m.綽號})</span>
+                    )}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
           <textarea
+            ref={textareaRef}
             rows={2}
             value={content}
-            onChange={(e) => setContent(e.target.value)}
-            placeholder="輸入集合回報、雪況照片說明、裝備異動或隊伍公告（離線也能先發）..."
+            onChange={(e) => {
+              const val = e.target.value;
+              setContent(val);
+              updateAtQueryFromInput(val, e.target.selectionStart);
+            }}
+            onClick={(e) =>
+              updateAtQueryFromInput(e.currentTarget.value, e.currentTarget.selectionStart)
+            }
+            onKeyUp={(e) =>
+              updateAtQueryFromInput(e.currentTarget.value, e.currentTarget.selectionStart)
+            }
+            placeholder="輸入集合回報、雪況照片說明或隊伍公告（輸入 @ 可快速提及所有人或隊友）..."
             className="input-field text-sm resize-none"
           />
+
+          {/* 輸入 @ 時自動跳出的即時提及建議列 */}
+          {atQuery && atSuggestions.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 rounded-xl border-2 border-sky-400 dark:border-sky-600 bg-sky-50/90 dark:bg-sky-950/50 p-2">
+              <span className="text-xs font-extrabold text-sky-900 dark:text-sky-200 px-1">
+                點選提及：
+              </span>
+              {atSuggestions.map((s) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => insertMentionToken(s.token, true)}
+                  className={`inline-flex min-h-[36px] items-center rounded-full px-2.5 py-1 text-xs font-extrabold active:scale-95 ${
+                    s.isAll
+                      ? 'bg-rose-600 text-white dark:bg-rose-500'
+                      : 'bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 text-slate-900 dark:text-slate-100'
+                  }`}
+                >
+                  @{s.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {/* 圖片預覽區 */}
           {imageDataUrl && (
@@ -524,6 +707,18 @@ export function MessageBoardTab() {
         >
           全部 ({messages.length})
         </button>
+        <button
+          type="button"
+          onClick={() => setFilterCat('MENTIONS_ME')}
+          className={`inline-flex min-h-[44px] items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-extrabold ${
+            filterCat === 'MENTIONS_ME'
+              ? 'bg-rose-700 text-white dark:bg-rose-400 dark:text-slate-950'
+              : 'bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200'
+          }`}
+        >
+          <AtSign className="h-3.5 w-3.5 shrink-0" />
+          <span>提及我 {mentionMeCount > 0 ? `(${mentionMeCount})` : ''}</span>
+        </button>
         {CATEGORIES.map((cat) => {
           const cnt = messages.filter((m) => m.類別 === cat).length;
           const CatIcon = CATEGORY_ICON[cat];
@@ -559,13 +754,17 @@ export function MessageBoardTab() {
         ) : (
           sortedMessages.map((msg) => {
             const isMine = msg.發布者ID === myMemberId;
+            const { mentionsAll, mentionsMe } = checkMessageMentions(msg.內容 || '', meMember);
+            const isMentioningMe = mentionsAll || mentionsMe;
             return (
               <article
                 key={msg.留言ID}
                 className={`rounded-2xl border-2 p-3.5 space-y-2.5 shadow-sm ${
                   msg.置頂
                     ? 'border-amber-400 dark:border-amber-600 bg-amber-50/70 dark:bg-amber-950/25'
-                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                    : isMentioningMe && !isMine
+                      ? 'border-rose-300 dark:border-rose-700 bg-rose-50/35 dark:bg-rose-950/20'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -574,6 +773,12 @@ export function MessageBoardTab() {
                       <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-700 dark:bg-amber-400 px-2.5 py-0.5 text-xs font-extrabold text-white dark:text-slate-950">
                         <Pin className="h-3 w-3" />
                         置頂
+                      </span>
+                    )}
+                    {isMentioningMe && !isMine && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-600 dark:bg-rose-500 px-2 py-0.5 text-xs font-extrabold text-white">
+                        <AtSign className="h-3 w-3" />
+                        {mentionsMe ? '提及你' : '所有人'}
                       </span>
                     )}
                     <MemberBadge
@@ -631,7 +836,34 @@ export function MessageBoardTab() {
 
                 {msg.內容 && (
                   <p className="whitespace-pre-wrap break-words text-sm font-medium leading-relaxed text-slate-900 dark:text-slate-100">
-                    {msg.內容}
+                    {parseMentionSegments(msg.內容, members).map((seg, idx) => {
+                      if (seg.type === 'all') {
+                        return (
+                          <span
+                            key={idx}
+                            className="mx-0.5 inline-block rounded-md bg-rose-100 dark:bg-rose-900/70 px-1.5 py-0.5 font-extrabold text-rose-800 dark:text-rose-200"
+                          >
+                            {seg.text}
+                          </span>
+                        );
+                      }
+                      if (seg.type === 'member') {
+                        const isTargetMe = seg.memberId === myMemberId;
+                        return (
+                          <span
+                            key={idx}
+                            className={`mx-0.5 inline-block rounded-md px-1.5 py-0.5 font-extrabold ${
+                              isTargetMe
+                                ? 'bg-amber-200 dark:bg-amber-800/80 text-amber-950 dark:text-amber-100'
+                                : 'bg-sky-100 dark:bg-sky-900/60 text-sky-900 dark:text-sky-200'
+                            }`}
+                          >
+                            {seg.text}
+                          </span>
+                        );
+                      }
+                      return <React.Fragment key={idx}>{seg.text}</React.Fragment>;
+                    })}
                   </p>
                 )}
 

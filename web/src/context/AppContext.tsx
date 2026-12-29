@@ -29,6 +29,7 @@ import {
   type TripProfile,
 } from '../config';
 import { createMockData } from '../constants/mockData';
+import { checkMessageMentions } from '../utils/mentions';
 import {
   clearAllIDBData,
   getMediaFromIDB,
@@ -518,10 +519,22 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     });
 
     if (notificationsEnabledRef.current) {
+      const me = nextData.人員.find((p) => p.人員ID === myMemberIdRef.current);
+      const anyMentionsMe = sortedNew.some(
+        (m) => checkMessageMentions(m.內容 || '', me).mentionsMe,
+      );
+      const anyMentionsAll = sortedNew.some(
+        (m) => checkMessageMentions(m.內容 || '', me).mentionsAll,
+      );
+      const mentionPrefix = anyMentionsMe
+        ? '📣 [提及你] '
+        : anyMentionsAll
+          ? '📢 [@所有人] '
+          : '🏔️ ';
       const title =
         brandNewFromOthers.length > 1
-          ? `🏔️ ${author} 等 ${brandNewFromOthers.length} 則新留言`
-          : `🏔️ [${latest.類別 || '留言'}] ${author}`;
+          ? `${mentionPrefix}${author} 等 ${brandNewFromOthers.length} 則新留言`
+          : `${mentionPrefix}[${latest.類別 || '留言'}] ${author}`;
       void showLocalNotification(title, preview, `wm-board-${latest.留言ID}`);
     }
   }, []);

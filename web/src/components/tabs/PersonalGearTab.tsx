@@ -147,8 +147,8 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
             {!expanded && hasSummary && (
               <div className="mt-1 truncate text-xs font-semibold text-slate-600 dark:text-slate-300">
                 {[
-                  primaryText.trim() ? `主：${primaryText.trim()}` : '',
-                  backupText.trim() ? `備：${backupText.trim()}` : '',
+                  primaryText.trim() ? `主:${primaryText.trim()}` : '',
+                  backupText.trim() ? `備:${backupText.trim()}` : '',
                   rowTotalWeightG > 0 ? `${rowTotalWeightG.toLocaleString()}g` : '',
                 ]
                   .filter(Boolean)

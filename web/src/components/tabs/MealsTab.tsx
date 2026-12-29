@@ -217,29 +217,27 @@ export function MealsTab() {
     const existing = orderMap.get(memberId);
     const nextVal = !Boolean(existing?.[field]);
 
-    if (bindMealAndBag && field === '是否租睡袋' && !nextVal && existing?.是否訂餐) {
-      showToast('已啟用「要訂餐就要訂睡袋」，請先取消訂餐才能取消租睡袋');
-      return;
-    }
-
     const patch: Record<string, unknown> = { [field]: nextVal };
-    if (bindMealAndBag && field === '是否訂餐' && nextVal) {
-      patch.是否租睡袋 = true;
+
+    if (bindMealAndBag) {
+      if (field === '是否訂餐') {
+        // 勾選訂餐 → 自動勾選租睡袋；取消訂餐 → 一併取消租睡袋
+        patch.是否租睡袋 = nextVal;
+      } else if (field === '是否租睡袋' && !nextVal && existing?.是否訂餐) {
+        // 已訂餐狀態下取消租睡袋 → 一併取消訂餐
+        patch.是否訂餐 = false;
+        showToast('已綁定訂餐與睡袋，已一併取消訂餐與租睡袋');
+      }
     }
 
     if (existing) {
       mutateRecord('訂餐租借', 'patch', memberId, patch);
     } else {
       mutateRecord('訂餐租借', 'upsert', memberId, {
-        是否訂餐: field === '是否訂餐' ? nextVal : false,
+        是否訂餐: Boolean(patch.是否訂餐 ?? false),
         訂餐餐別備註: '',
         飲食習慣: '葷食',
-        是否租睡袋:
-          field === '是否租睡袋'
-            ? nextVal
-            : bindMealAndBag && field === '是否訂餐' && nextVal
-              ? true
-              : false,
+        是否租睡袋: Boolean(patch.是否租睡袋 ?? false),
         租借晚數與備註: '',
       });
     }
@@ -498,7 +496,7 @@ export function MealsTab() {
                 className="h-5 w-5 shrink-0 accent-indigo-700"
               />
               <Link2 className="h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
-              <span>綁定訂餐與睡袋（勾選後，要訂餐就要訂睡袋）</span>
+              <span>綁定訂餐與睡袋（勾選訂餐自動租睡袋，取消訂餐一併取消）</span>
             </label>
 
             <div className="grid grid-cols-2 gap-2.5">
@@ -933,7 +931,7 @@ export function MealsTab() {
                       return {
                         ...prev,
                         是否訂餐: nextMeal,
-                        是否租睡袋: bindMealAndBag && nextMeal ? true : prev.是否租睡袋,
+                        是否租睡袋: bindMealAndBag ? nextMeal : prev.是否租睡袋,
                       };
                     });
                   }}
@@ -950,12 +948,14 @@ export function MealsTab() {
                 <button
                   type="button"
                   onClick={() => {
-                    if (bindMealAndBag && orderDraft.是否訂餐 && orderDraft.是否租睡袋) {
-                      showToast('已啟用「要訂餐就要訂睡袋」，請先取消訂餐才能取消租睡袋');
-                      return;
-                    }
                     setOrderDirty(true);
-                    setOrderDraft((prev) => ({ ...prev, 是否租睡袋: !prev.是否租睡袋 }));
+                    setOrderDraft((prev) => {
+                      const nextBag = !prev.是否租睡袋;
+                      if (bindMealAndBag && !nextBag && prev.是否訂餐) {
+                        return { ...prev, 是否訂餐: false, 是否租睡袋: false };
+                      }
+                      return { ...prev, 是否租睡袋: nextBag };
+                    });
                   }}
                   className={`flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border-2 text-sm font-extrabold ${
                     orderDraft.是否租睡袋
@@ -972,7 +972,7 @@ export function MealsTab() {
               </div>
               {bindMealAndBag && (
                 <div className="text-xs font-bold text-indigo-700 dark:text-indigo-300">
-                  已啟用「要訂餐就要訂睡袋」：勾選要訂餐會自動綁定租睡袋。
+                  已啟用「綁定訂餐與睡袋」：勾選或取消訂餐時會一併同步租睡袋。
                 </div>
               )}
 
