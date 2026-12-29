@@ -48,10 +48,11 @@ export function SplitBillTab() {
   const vehicles = data.車輛;
   const expenses = data.分帳明細;
   const repayments = data.還款紀錄;
+  const memberOrders = data.訂餐租借;
 
   const settlement = useMemo(
-    () => calculateSettlement(members, vehicles, expenses, repayments),
-    [members, vehicles, expenses, repayments],
+    () => calculateSettlement(members, vehicles, expenses, repayments, memberOrders),
+    [members, vehicles, expenses, repayments, memberOrders],
   );
 
   // 省略括號職稱，若同名則自動保留完整名稱
@@ -333,7 +334,7 @@ export function SplitBillTab() {
       : `還有 ${pendingTransferCount} 筆沒轉`;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* 1. 全隊總花費 */}
       <section className="flex items-end justify-between gap-4 px-1 pt-1">
         <div className="min-w-0">
@@ -343,6 +344,9 @@ export function SplitBillTab() {
           </div>
           <div className="mt-[2px] ui-sub tabular-nums">
             含車資 ${settlement.totalCarFareAmount.toLocaleString()}
+            {settlement.totalOrderAmount > 0
+              ? `、訂餐租睡袋 $${settlement.totalOrderAmount.toLocaleString()}`
+              : ''}
           </div>
         </div>
         <button type="button" onClick={openNewExpense} className="ui-btn-primary shrink-0 px-4">
@@ -531,11 +535,11 @@ export function SplitBillTab() {
 
       {/* 3. 每人收付 */}
       <section>
-        <div className="mb-2 flex items-center px-1">
+        <div className="mb-1.5 flex items-center px-1">
           <h3 className="ui-title">每人收付</h3>
           <InfoButton
             title="每人收付"
-            description="先付是你已經代墊的錢，該付是你應分攤的錢，兩者相減就是結算金額。車資也包含在內。"
+            description="先付是你已經代墊的錢，該付是你應分攤的錢，兩者相減就是結算金額。車資與訂餐租睡袋費用也包含在內。"
           />
         </div>
 
@@ -581,14 +585,16 @@ export function SplitBillTab() {
         </div>
       </section>
 
-      {/* 4. 花費明細（依日期由新到舊，點擊整筆編輯，車資獨立一組） */}
+      {/* 4. 花費明細（依日期由新到舊，點擊整筆編輯，車資與訂餐租睡袋各自獨立一組） */}
       <section>
-        <h3 className="mb-2 px-1 ui-title">花費明細</h3>
+        <h3 className="mb-1.5 px-1 ui-title">花費明細</h3>
 
         <div className="ui-card">
-          {expenses.length === 0 && settlement.autoCarExpenses.length === 0 && (
-            <p className="p-4 ui-body text-slate-600 dark:text-slate-400">還沒有任何花費。</p>
-          )}
+          {expenses.length === 0 &&
+            settlement.autoCarExpenses.length === 0 &&
+            settlement.autoOrderExpenses.length === 0 && (
+              <p className="p-4 ui-body text-slate-600 dark:text-slate-400">還沒有任何花費。</p>
+            )}
 
           {expensesByDate.map(([date, items]) => (
             <div
@@ -673,7 +679,13 @@ export function SplitBillTab() {
           ))}
 
           {settlement.autoCarExpenses.length > 0 && (
-            <div>
+            <div
+              className={
+                settlement.autoOrderExpenses.length > 0
+                  ? 'border-b border-slate-200 dark:border-slate-800'
+                  : ''
+              }
+            >
               <div className="flex items-center px-4 pt-3">
                 <span className="ui-sub">車資（到人車頁修改）</span>
                 <InfoButton
@@ -705,6 +717,40 @@ export function SplitBillTab() {
                     <div className="mt-[2px] ui-sub">
                       每人 {carExp.perPerson.toLocaleString()}
                     </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {settlement.autoOrderExpenses.length > 0 && (
+            <div>
+              <div className="flex items-center px-4 pt-3">
+                <span className="ui-sub">訂餐與租睡袋（到餐食頁修改）</span>
+                <InfoButton
+                  title="訂餐與租睡袋"
+                  description="餐食頁中填寫的訂餐與租睡袋價錢，會直接計入該隊員應付金額，並記成指定付款人先付。要修改金額或付款人，請到餐食頁。"
+                />
+              </div>
+              {settlement.autoOrderExpenses.map((ordExp) => (
+                <div
+                  key={ordExp.id}
+                  className="flex items-start justify-between gap-4 px-4 py-3"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 ui-item">
+                      {carDot(ordExp.memberId)}
+                      <span>
+                        {shortName(ordExp.memberId)} · {ordExp.kind}
+                      </span>
+                    </div>
+                    <div className="mt-[2px] ui-sub">
+                      {shortName(ordExp.payerId)}先付，{shortName(ordExp.memberId)}負擔
+                      {ordExp.note ? ` · ${ordExp.note}` : ''}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right tabular-nums">
+                    <div className="ui-amount">${ordExp.amount.toLocaleString()}</div>
                   </div>
                 </div>
               ))}

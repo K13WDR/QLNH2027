@@ -156,7 +156,7 @@ export function TripLogTab() {
   const showArticles = filter === 'ALL' || filter === '參考文章';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* 1. 撤退提醒固定在最上方（紅色 2px 警示框，絕不隱藏） */}
       <section className="rounded-xl border-2 border-rose-500 dark:border-rose-600 bg-rose-50 dark:bg-rose-950/40 p-4 space-y-2">
         <div className="flex items-center justify-between gap-2">
@@ -233,12 +233,12 @@ export function TripLogTab() {
       {/* 2. 每日行程：時間軸呈現 */}
       {showTimeline && (
         <section>
-          <div className="mb-3 flex items-center justify-between gap-2 px-1">
+          <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
             <h3 className="ui-title">每日行程</h3>
             <button
               type="button"
               onClick={() => openNew('行程記錄', `D${dailyTimeline.length + 1}`)}
-              className="ui-btn-text -mr-2 -my-2"
+              className="ui-btn-text -mr-2"
             >
               新增日程
             </button>

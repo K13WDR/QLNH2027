@@ -1,4 +1,4 @@
-import type { Expense, Member, RepaymentRecord, Vehicle } from '../types/schema';
+import type { Expense, Member, MemberOrderItem, RepaymentRecord, Vehicle } from '../types/schema';
 
 export interface AutoCarExpense {
   id: string;
@@ -9,6 +9,15 @@ export interface AutoCarExpense {
   amount: number;
   participantIds: string[];
   perPerson: number;
+}
+
+export interface AutoOrderExpense {
+  id: string;
+  kind: '訂餐' | '租睡袋';
+  memberId: string;
+  payerId: string;
+  amount: number;
+  note: string;
 }
 
 export interface MemberSettlement {
@@ -37,11 +46,13 @@ export interface TransferSuggestion {
 
 export interface SettlementResult {
   autoCarExpenses: AutoCarExpense[];
+  autoOrderExpenses: AutoOrderExpense[];
   memberSummaries: MemberSettlement[];
   /** 納入已記錄還款後之剩餘轉帳建議 */
   transfers: TransferSuggestion[];
   totalExpenseAmount: number;
   totalCarFareAmount: number;
+  totalOrderAmount: number;
   grandTotal: number;
   totalRepaidAmount: number;
   netChecksum: number; // 驗算總和，恆為 0
@@ -111,13 +122,14 @@ function roundToExactTotal(
 }
 
 /**
- * 計算整合車資與「同步還款紀錄」後的個人剩餘淨額總表與最少次數剩餘轉帳建議
+ * 計算整合車資、訂餐租睡袋與「同步還款紀錄」後的個人剩餘淨額總表與最少次數剩餘轉帳建議
  */
 export function calculateSettlement(
   members: Member[],
   vehicles: Vehicle[],
   expenses: Expense[],
   repayments: RepaymentRecord[] = [],
+  memberOrders: MemberOrderItem[] = [],
 ): SettlementResult {
   const memberMap = new Map<string, Member>();
   for (const m of members) {
@@ -137,8 +149,10 @@ export function calculateSettlement(
 
   const warnings: string[] = [];
   const autoCarExpenses: AutoCarExpense[] = [];
+  const autoOrderExpenses: AutoOrderExpense[] = [];
   let totalCarFareAmount = 0;
   let totalExpenseAmount = 0;
+  let totalOrderAmount = 0;
 
   // 1. 自動整合每台車的油錢過路停車總計
   for (const v of vehicles) {
@@ -214,6 +228,56 @@ export function calculateSettlement(
     totalExpenseAmount += amount;
   }
 
+  // 2.5 自動整合餐食頁的「訂餐」與「租睡袋」費用（由指定付款人先付、該隊員應付）
+  for (const ord of memberOrders) {
+    if (!ord.人員ID || !memberMap.has(ord.人員ID)) continue;
+    const ownerName = memberMap.get(ord.人員ID)?.姓名 || ord.人員ID;
+
+    if (ord.是否訂餐) {
+      const mealAmt = Math.round(Number(ord.訂餐金額) || 0);
+      if (mealAmt > 0) {
+        const payerId = ord.訂餐付款人ID || '';
+        if (!payerId || !memberMap.has(payerId)) {
+          warnings.push(`「${ownerName}」的訂餐金額 $${mealAmt.toLocaleString()} 尚未指定付款人，暫未計入分帳。`);
+        } else {
+          paidMap.set(payerId, (paidMap.get(payerId) || 0) + mealAmt);
+          exactOwedMap.set(ord.人員ID, (exactOwedMap.get(ord.人員ID) || 0) + mealAmt);
+          totalOrderAmount += mealAmt;
+          autoOrderExpenses.push({
+            id: `AUTO_ORDER_MEAL_${ord.人員ID}`,
+            kind: '訂餐',
+            memberId: ord.人員ID,
+            payerId,
+            amount: mealAmt,
+            note: [ord.飲食習慣, ord.訂餐餐別備註].filter(Boolean).join(' · '),
+          });
+        }
+      }
+    }
+
+    if (ord.是否租睡袋) {
+      const bagAmt = Math.round(Number(ord.租睡袋金額) || 0);
+      if (bagAmt > 0) {
+        const payerId = ord.租睡袋付款人ID || '';
+        if (!payerId || !memberMap.has(payerId)) {
+          warnings.push(`「${ownerName}」的租睡袋金額 $${bagAmt.toLocaleString()} 尚未指定付款人，暫未計入分帳。`);
+        } else {
+          paidMap.set(payerId, (paidMap.get(payerId) || 0) + bagAmt);
+          exactOwedMap.set(ord.人員ID, (exactOwedMap.get(ord.人員ID) || 0) + bagAmt);
+          totalOrderAmount += bagAmt;
+          autoOrderExpenses.push({
+            id: `AUTO_ORDER_BAG_${ord.人員ID}`,
+            kind: '租睡袋',
+            memberId: ord.人員ID,
+            payerId,
+            amount: bagAmt,
+            note: ord.租借晚數與備註 || '',
+          });
+        }
+      }
+    }
+  }
+
   // 3. 納入同步還款紀錄（帳目變動後仍永久保留，並即時扣除剩餘應付）
   let totalRepaidAmount = 0;
   for (const rep of repayments) {
@@ -227,7 +291,7 @@ export function calculateSettlement(
     totalRepaidAmount += amt;
   }
 
-  const grandTotal = totalCarFareAmount + totalExpenseAmount;
+  const grandTotal = totalCarFareAmount + totalExpenseAmount + totalOrderAmount;
 
   const roundedOwedMap = roundToExactTotal(
     members.map((m) => ({
@@ -325,10 +389,12 @@ export function calculateSettlement(
 
   return {
     autoCarExpenses,
+    autoOrderExpenses,
     memberSummaries,
     transfers,
     totalExpenseAmount,
     totalCarFareAmount,
+    totalOrderAmount,
     grandTotal,
     totalRepaidAmount,
     netChecksum,

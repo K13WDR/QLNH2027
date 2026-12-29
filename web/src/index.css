@@ -84,12 +84,13 @@
     @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 text-sm font-semibold text-slate-900 dark:text-slate-100 active:bg-slate-100 dark:active:bg-slate-800 disabled:opacity-50 transition-colors;
   }
 
+  /* 無外框文字按鈕（行前規劃與標題右側操作）：適度精簡高度，避免撐大標題上下間距 */
   .ui-btn-text {
-    @apply inline-flex min-h-[48px] items-center justify-center gap-1 rounded-lg px-2 text-sm font-semibold text-sky-700 dark:text-sky-400 active:bg-slate-100 dark:active:bg-slate-800 disabled:opacity-50 transition-colors;
+    @apply inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-sky-700 dark:text-sky-400 active:bg-slate-100 dark:active:bg-slate-800 disabled:opacity-50 transition-colors;
   }
 
   .ui-btn-danger-text {
-    @apply inline-flex min-h-[48px] items-center justify-center gap-1 rounded-lg px-2 text-sm font-semibold text-rose-700 dark:text-rose-400 active:bg-rose-50 dark:active:bg-rose-950/40 disabled:opacity-50 transition-colors;
+    @apply inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-rose-700 dark:text-rose-400 active:bg-rose-50 dark:active:bg-rose-950/40 disabled:opacity-50 transition-colors;
   }
 
   .ui-sheet {
@@ -98,13 +99,13 @@
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
 
-  /* 視覺置中膠囊（選中與未選中維持完全相同 48px 高度） */
+  /* 視覺置中篩選膠囊（行前篩選用，選中與未選中維持相同 38px 高度） */
   .ui-pill {
-    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 text-sm font-semibold text-slate-800 dark:text-slate-200 transition-colors;
+    @apply inline-flex min-h-[38px] items-center justify-center gap-2 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200 transition-colors;
   }
 
   .ui-pill-active {
-    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border-2 border-slate-900 dark:border-sky-400 bg-slate-900 dark:bg-sky-400 px-4 text-sm font-semibold text-white dark:text-slate-950 transition-colors;
+    @apply inline-flex min-h-[38px] items-center justify-center gap-2 rounded-full border-2 border-slate-900 dark:border-sky-400 bg-slate-900 dark:bg-sky-400 px-3.5 py-1.5 text-sm font-semibold text-white dark:text-slate-950 transition-colors;
   }
 
   /* iPhone 動態島 / 瀏海與底部手勢列安全區域 */

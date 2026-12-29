@@ -81,6 +81,8 @@ export function downloadInsuranceCsv(data: AllSheetsData): void {
   const headers = [
     '人員ID',
     '姓名',
+    '性別',
+    '年紀',
     '手機',
     '緊急聯絡人',
     '緊急聯絡人關係',
@@ -95,6 +97,8 @@ export function downloadInsuranceCsv(data: AllSheetsData): void {
     return [
       m.人員ID,
       m.姓名,
+      m.性別 || '',
+      m.年紀 || '',
       m.手機 ? `\t${m.手機}` : '', // 前置 tab 提示 Excel 保留開頭 0
       m.緊急聯絡人 || '',
       m.緊急聯絡人關係 || '',
@@ -130,9 +134,14 @@ export function buildLineTransferSummary(
 ): string {
   const lines: string[] = [];
   lines.push(`💰 【${tripName || '登山行程'}・分帳結算】`);
-  lines.push(
-    `總花費：$${settlement.grandTotal.toLocaleString()}（一般 $${settlement.totalExpenseAmount.toLocaleString()} + 車資 $${settlement.totalCarFareAmount.toLocaleString()}）`,
-  );
+  const extraParts = [
+    `一般 $${settlement.totalExpenseAmount.toLocaleString()}`,
+    `車資 $${settlement.totalCarFareAmount.toLocaleString()}`,
+    settlement.totalOrderAmount > 0
+      ? `訂餐租睡袋 $${settlement.totalOrderAmount.toLocaleString()}`
+      : '',
+  ].filter(Boolean);
+  lines.push(`總花費：$${settlement.grandTotal.toLocaleString()}（${extraParts.join(' + ')}）`);
   if (settlement.totalRepaidAmount > 0) {
     lines.push(`已記錄還款：$${settlement.totalRepaidAmount.toLocaleString()}（以下為剩餘應轉帳清單）`);
   }

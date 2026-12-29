@@ -68,6 +68,8 @@ export interface Member {
   /** 緊急應變血型（僅保留血型；選填且須經當事人同意分享，畫面預設遮蔽） */
   血型同意分享?: boolean;
   血型?: BloodType | string;
+  性別?: string;
+  年紀?: string;
 }
 
 export interface GroupGear {
@@ -166,6 +168,10 @@ export interface MemberOrderItem {
   飲食習慣: string;
   是否租睡袋: boolean;
   租借晚數與備註: string;
+  訂餐金額?: number;
+  訂餐付款人ID?: string;
+  租睡袋金額?: number;
+  租睡袋付款人ID?: string;
 }
 
 export type RepaymentStatus = '待收款確認' | '已確認';

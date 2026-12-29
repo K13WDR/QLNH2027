@@ -25,10 +25,30 @@ import { ModalPortal } from '../common/ModalPortal';
 const CATEGORIES: BoardCategory[] = ['公告', '集合交通', '裝備討論', '即時回報', '一般'];
 
 const GPS_CHECKIN_PRESETS = [
-  { label: '抵登山口', text: '已抵達登山口，準備起登。' },
-  { label: '抵山莊營地', text: '已抵達山莊／營地，全員狀況良好。' },
-  { label: '雪況回報', text: '現場雪況／結冰回報：' },
-  { label: '平安下山', text: '全員已平安下山抵登山口。' },
+  {
+    label: '抵登山口',
+    text: '已抵達登山口，準備起登。',
+    colorClass:
+      'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-200 active:bg-sky-100',
+  },
+  {
+    label: '抵山莊營地',
+    text: '已抵達山莊／營地，全員狀況良好。',
+    colorClass:
+      'border-indigo-300 bg-indigo-50 text-indigo-900 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 active:bg-indigo-100',
+  },
+  {
+    label: '雪況回報',
+    text: '現場雪況／結冰回報：',
+    colorClass:
+      'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200 active:bg-amber-100',
+  },
+  {
+    label: '平安下山',
+    text: '全員已平安下山抵登山口。',
+    colorClass:
+      'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200 active:bg-emerald-100',
+  },
 ];
 
 function extractGpsCoords(text: string): { lat: string; lng: string } | null {
@@ -306,10 +326,9 @@ export function MessageBoardTab() {
                   type="button"
                   disabled={locatingGps}
                   onClick={() => handleGpsQuickFill(preset.text)}
-                  className="ui-btn-secondary"
+                  className={`inline-flex min-h-[38px] items-center justify-center rounded-lg border px-3 py-1.5 text-sm font-semibold transition-colors disabled:opacity-50 ${preset.colorClass}`}
                 >
-                  <MapPin className="h-4 w-4 text-slate-600 dark:text-slate-300" aria-hidden="true" />
-                  <span>{preset.label}</span>
+                  {preset.label}
                 </button>
               ))}
             </div>

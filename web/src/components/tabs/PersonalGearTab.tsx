@@ -101,32 +101,38 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
   }
 
   const summaryParts = [
-    item.雪季必備 ? '必備' : '',
-    primaryText.trim(),
+    primaryText.trim() ? `主：${primaryText.trim()}` : '',
     backupText.trim() ? `備：${backupText.trim()}` : '',
     rowTotalWeightG > 0 ? `${rowTotalWeightG.toLocaleString()}g` : '',
   ].filter(Boolean);
 
   return (
     <div>
-      {/* 預設緊湊勾選列：左側點開填型號／重量／備註，右側 48x48 勾選框 */}
+      {/* 預設緊湊勾選列：裝備名稱後直接接「必備」，規格單行截斷不換行 */}
       <div className="flex items-center justify-between gap-2 px-4 py-1">
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
-          className="flex min-h-[48px] min-w-0 flex-1 items-center justify-between gap-2 py-2 text-left"
+          className="flex min-h-[44px] min-w-0 flex-1 items-center justify-between gap-2 py-1.5 text-left"
         >
           <div className="min-w-0 flex-1">
-            <div
-              className={`ui-item break-words ${
-                packed ? 'text-slate-600 dark:text-slate-400' : ''
-              }`}
-            >
-              {item.裝備項目}
+            <div className="flex items-baseline gap-1.5 min-w-0">
+              <span
+                className={`ui-item truncate ${
+                  packed ? 'text-slate-600 dark:text-slate-400' : ''
+                }`}
+              >
+                {item.裝備項目}
+              </span>
+              {item.雪季必備 && (
+                <span className="shrink-0 text-xs font-semibold text-sky-700 dark:text-sky-400">
+                  必備
+                </span>
+              )}
             </div>
             {summaryParts.length > 0 && (
-              <div className="mt-[2px] ui-sub break-words tabular-nums">
+              <div className="mt-[2px] ui-sub truncate tabular-nums">
                 {summaryParts.join(' · ')}
               </div>
             )}
@@ -549,8 +555,8 @@ export function PersonalGearTab() {
             />
           </section>
 
-          {/* 緊湊勾選表（依分類分區，點列展開填細節） */}
-          <div className="space-y-6">
+          {/* 緊湊勾選表（依分類分區，分類標題間距緊湊、點列展開填細節） */}
+          <div className="space-y-4">
             {groupedCatalog.length === 0 ? (
               <div className="ui-card p-4 ui-body text-slate-600 dark:text-slate-400">
                 沒有符合條件的裝備。
@@ -572,7 +578,7 @@ export function PersonalGearTab() {
                           [category]: !prev[category],
                         }))
                       }
-                      className="mb-2 flex min-h-[48px] w-full items-center justify-between px-1 text-left"
+                      className="mb-1.5 flex min-h-[36px] w-full items-center justify-between px-1 py-1 text-left"
                     >
                       <div className="flex items-baseline gap-2">
                         <h3 className="ui-title">{category}</h3>

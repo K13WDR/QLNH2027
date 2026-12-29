@@ -78,6 +78,8 @@ export function TripTab() {
     匯款帳號: '',
     血型同意分享: false,
     血型: '',
+    性別: '',
+    年紀: '',
   });
 
   const [showAllMembers, setShowAllMembers] = useState(true);
@@ -224,9 +226,17 @@ export function TripTab() {
   function deleteVehicle(v: Vehicle) {
     if (!window.confirm(`確定要刪除「${v.車輛名稱}」嗎？車上隊員會轉為未分車。`)) return;
     mutateRecord('車輛', 'delete', v.車輛ID);
+    const affectedMemberIds = new Set<string>();
     for (const m of members) {
       if (m.搭乘車輛ID === v.車輛ID) {
+        affectedMemberIds.add(m.人員ID);
         mutateRecord('人員', 'patch', m.人員ID, { 搭乘車輛ID: '' });
+      }
+    }
+    // 連動更新跟隨負責人的公裝車輛
+    for (const g of data.團體裝備) {
+      if (g.攜帶車輛ID === v.車輛ID || affectedMemberIds.has(g.裝備負責人ID)) {
+        mutateRecord('團體裝備', 'patch', g.公裝ID, { 攜帶車輛ID: '' });
       }
     }
     setVehicleDirty(false);
@@ -251,6 +261,8 @@ export function TripTab() {
       匯款帳號: '',
       血型同意分享: false,
       血型: '',
+      性別: '',
+      年紀: '',
     });
     setMemberModalOpen(true);
   }
@@ -271,6 +283,8 @@ export function TripTab() {
       匯款帳號: m.匯款帳號 || '',
       血型同意分享: Boolean(m.血型同意分享),
       血型: m.血型同意分享 ? m.血型 || '' : '',
+      性別: m.性別 || '',
+      年紀: m.年紀 || '',
     });
     setMemberModalOpen(true);
   }
@@ -279,6 +293,9 @@ export function TripTab() {
     e.preventDefault();
     if (!memberDraft.姓名.trim()) return;
     const id = editingMemberId || generateUniqueId('M', myMemberId);
+    const prevCarId = editingMemberId
+      ? members.find((m) => m.人員ID === editingMemberId)?.搭乘車輛ID || ''
+      : '';
     const consentBlood = Boolean(memberDraft.血型同意分享);
     mutateRecord('人員', editingMemberId ? 'patch' : 'upsert', id, {
       ...memberDraft,
@@ -291,7 +308,19 @@ export function TripTab() {
       匯款帳號: (memberDraft.匯款帳號 || '').trim(),
       血型同意分享: consentBlood,
       血型: consentBlood ? String(memberDraft.血型 || '').trim() : '',
+      性別: (memberDraft.性別 || '').trim(),
+      年紀: (memberDraft.年紀 || '').trim(),
     });
+    // 若隊員更換車輛，自動同步更新該員負責公裝的攜帶車輛
+    if (editingMemberId && memberDraft.搭乘車輛ID !== prevCarId) {
+      for (const g of data.團體裝備) {
+        if (g.裝備負責人ID === id) {
+          mutateRecord('團體裝備', 'patch', g.公裝ID, {
+            攜帶車輛ID: memberDraft.搭乘車輛ID,
+          });
+        }
+      }
+    }
     setMemberDirty(false);
     setMemberModalOpen(false);
     showToast(editingMemberId ? '已更新隊員資料' : '已新增隊員');
@@ -321,10 +350,10 @@ export function TripTab() {
     members.find((m) => m.人員ID === id)?.姓名 || '未指定';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* 1. 行程摘要 */}
-      <section className="space-y-3">
-        <div className="flex items-start justify-between gap-3 px-1">
+      <section className="space-y-2">
+        <div className="flex items-start justify-between gap-2 px-1">
           <div className="min-w-0 flex-1">
             <h1 className="ui-title [text-wrap:balance] line-clamp-2 break-words">
               {trip?.行程名稱 || '尚未建立行程'}
@@ -341,27 +370,29 @@ export function TripTab() {
           <button
             type="button"
             onClick={openEditTrip}
-            className="ui-btn-text -mr-2 -mt-2 shrink-0"
+            className="ui-btn-text -mr-2 -mt-1 shrink-0"
           >
             編輯行程
           </button>
         </div>
 
         <div className="ui-card ui-divider">
-          <div className="p-4 space-y-2 text-sm">
+          <div className="p-4 space-y-1.5 text-sm leading-[1.45]">
             <div>
-              <span className="ui-sub">總集合地點：</span>
+              <span className="text-slate-600 dark:text-slate-400">總集合地點：</span>
               <span className="text-slate-900 dark:text-slate-50">
                 {trip?.總集合地點 || '尚未填寫'}
               </span>
             </div>
             <div>
-              <span className="ui-sub">隊伍留守人：</span>
+              <span className="text-slate-600 dark:text-slate-400">隊伍留守人：</span>
               <span className="text-slate-900 dark:text-slate-50">
                 {trip?.緊急聯絡人 || '尚未填寫'}
               </span>
             </div>
-            {trip?.備註 && <p className="ui-sub pt-1">{trip.備註}</p>}
+            {trip?.備註 && (
+              <p className="text-slate-600 dark:text-slate-400 pt-0.5">{trip.備註}</p>
+            )}
           </div>
 
           {/* 隊員數、出車數、總車資 */}
@@ -459,7 +490,7 @@ export function TripTab() {
       )}
 
       {/* 2. 車輛編組 */}
-      <section className="space-y-3">
+      <section className="space-y-2">
         <div className="flex items-center justify-between gap-2 px-1">
           <h2 className="ui-title">車輛編組（{vehicles.length} 台）</h2>
           <button type="button" onClick={openNewVehicle} className="ui-btn-text -mr-2">
@@ -487,7 +518,7 @@ export function TripTab() {
                     : 'ui-card'
                 }
               >
-                <div className="p-4 space-y-3">
+                <div className="p-4 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
@@ -512,38 +543,47 @@ export function TripTab() {
                     <button
                       type="button"
                       onClick={() => openEditVehicle(v)}
-                      className="ui-btn-text -mr-2 -mt-2 shrink-0"
+                      className="ui-btn-text -mr-2 -mt-1 shrink-0"
                     >
                       編輯
                     </button>
                   </div>
 
-                  <div className="space-y-1 text-sm text-slate-700 dark:text-slate-200">
+                  {/* 車輛資訊欄位標題與內文統一為 14px，以顏色分主次 */}
+                  <div className="space-y-1 text-sm leading-[1.45] text-slate-900 dark:text-slate-50">
                     <div>
-                      <span className="ui-sub">集合出發：</span>
-                      {v.集合出發地點 || '尚未填寫'}
+                      <span className="text-slate-600 dark:text-slate-400">集合出發：</span>
+                      <span>{v.集合出發地點 || '尚未填寫'}</span>
                     </div>
                     <div>
-                      <span className="ui-sub">駕駛：</span>
-                      主駕 {memberNameById(v.主駕駛ID)}
-                      {v.副駕駛ID ? ` · 副駕 ${memberNameById(v.副駕駛ID)}` : ''}
+                      <span className="text-slate-600 dark:text-slate-400">駕駛：</span>
+                      <span>
+                        主駕 {memberNameById(v.主駕駛ID)}
+                        {v.副駕駛ID ? ` · 副駕 ${memberNameById(v.副駕駛ID)}` : ''}
+                      </span>
                     </div>
                     <div className="tabular-nums">
-                      <span className="ui-sub">油錢過路停車：</span>
-                      <span className="font-semibold text-slate-900 dark:text-slate-50">
-                        ${totalFare.toLocaleString()}
-                      </span>
+                      <span className="text-slate-600 dark:text-slate-400">油錢過路停車：</span>
+                      <span className="font-semibold">${totalFare.toLocaleString()}</span>
                       {carMembers.length > 0 && (
-                        <span className="ui-sub">（每人約 ${perPersonFare.toLocaleString()}）</span>
+                        <span className="text-slate-600 dark:text-slate-400">
+                          （每人約 ${perPersonFare.toLocaleString()}）
+                        </span>
                       )}
                     </div>
                     <div>
-                      <span className="ui-sub">乘客：</span>
-                      {carMembers.length > 0
-                        ? carMembers.map((m) => m.姓名).join('、')
-                        : '尚未安排乘客'}
+                      <span className="text-slate-600 dark:text-slate-400">乘客：</span>
+                      <span>
+                        {carMembers.length > 0
+                          ? carMembers.map((m) => m.姓名).join('、')
+                          : '尚未安排乘客'}
+                      </span>
                     </div>
-                    {v.備註 && <p className="ui-sub pt-1">{v.備註}</p>}
+                    {v.備註 && (
+                      <div className="text-slate-600 dark:text-slate-400 pt-0.5">
+                        備註：{v.備註}
+                      </div>
+                    )}
                   </div>
                 </div>
               </article>
@@ -552,13 +592,13 @@ export function TripTab() {
         </div>
       </section>
 
-      {/* 3. 全體隊員名冊（人車頁保留完整姓名與職稱） */}
-      <section>
-        <div className="mb-2 flex items-center justify-between gap-2 px-1">
+      {/* 3. 全體隊員名冊（人車頁保留完整姓名與職稱，手機與緊急聯絡人同為 14px 且行距緊湊） */}
+      <section className="space-y-2">
+        <div className="flex items-center justify-between gap-2 px-1">
           <button
             type="button"
             onClick={() => setShowAllMembers((v) => !v)}
-            className="-ml-2 inline-flex min-h-[48px] items-center gap-1 px-2 text-left"
+            className="-ml-2 inline-flex min-h-[36px] items-center gap-1 px-2 py-1 text-left"
           >
             <h2 className="ui-title">隊員名冊（{members.length} 人）</h2>
             {showAllMembers ? (
@@ -576,7 +616,7 @@ export function TripTab() {
         {showAllMembers && (
           <div className="ui-card ui-divider">
             {unassignedMembers.length > 0 && (
-              <div className="bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-950 dark:text-amber-200">
+              <div className="bg-amber-50 dark:bg-amber-950/40 px-4 py-2.5 text-sm text-amber-950 dark:text-amber-200">
                 有 {unassignedMembers.length} 位隊員尚未分車
               </div>
             )}
@@ -585,8 +625,16 @@ export function TripTab() {
               const car = vehicles.find((v) => v.車輛ID === m.搭乘車輛ID);
               const palette = getCarPalette(car?.色系標籤);
               const bloodRevealed = Boolean(revealedBloodIds[m.人員ID]);
+              const memberMeta = [
+                car ? `${car.色系標籤}車` : '未分車',
+                m.性別 || '',
+                m.年紀 ? `${m.年紀}歲` : '',
+                m.出發地 || '',
+                m.角色備註 || '',
+              ].filter(Boolean);
+
               return (
-                <div key={m.人員ID} className="p-4 space-y-2">
+                <div key={m.人員ID} className="px-4 py-3 space-y-1.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
@@ -597,84 +645,87 @@ export function TripTab() {
                         />
                         <span className="ui-item break-words">{m.姓名}</span>
                       </div>
-                      <p className="mt-[2px] ui-sub">
-                        {[car ? `${car.色系標籤}車` : '未分車', m.出發地, m.角色備註]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </p>
+                      <p className="mt-[2px] ui-sub">{memberMeta.join(' · ')}</p>
                     </div>
                     <button
                       type="button"
                       onClick={() => openEditMember(m)}
-                      className="ui-btn-text -mr-2 -mt-2 shrink-0"
+                      className="ui-btn-text -mr-2 -mt-1 shrink-0"
                     >
                       編輯
                     </button>
                   </div>
 
-                  {/* 電話與緊急聯絡人（48px 觸控高度） */}
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
-                    {m.手機 ? (
-                      <a
-                        href={`tel:${m.手機.replace(/[^0-9+]/g, '')}`}
-                        className="inline-flex min-h-[48px] items-center gap-1.5 whitespace-nowrap font-semibold text-sky-700 dark:text-sky-400 tabular-nums"
-                      >
-                        <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
-                        <span>{m.手機}</span>
-                      </a>
-                    ) : (
-                      <span className="ui-sub py-2">未填手機</span>
-                    )}
+                  {/* 隊員手機、緊急聯絡人、匯款帳號統一 14px 且行距緊湊一致 */}
+                  <div className="space-y-1 text-sm leading-[1.45] text-slate-900 dark:text-slate-50">
+                    <div className="flex flex-wrap items-center gap-x-2">
+                      <span className="text-slate-600 dark:text-slate-400">手機：</span>
+                      {m.手機 ? (
+                        <a
+                          href={`tel:${m.手機.replace(/[^0-9+]/g, '')}`}
+                          className="inline-flex items-center gap-1 whitespace-nowrap font-semibold text-sky-700 dark:text-sky-400 tabular-nums py-0.5"
+                        >
+                          <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>{m.手機}</span>
+                        </a>
+                      ) : (
+                        <span className="text-slate-600 dark:text-slate-400">未填</span>
+                      )}
+                    </div>
 
                     {(m.緊急聯絡人 || m.緊急連絡人手機) && (
-                      <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600 dark:text-slate-400">
+                      <div className="flex flex-wrap items-center gap-x-2">
+                        <span className="text-slate-600 dark:text-slate-400">緊急聯絡：</span>
                         <span>
-                          緊急聯絡：{m.緊急聯絡人 || '未填'}
+                          {m.緊急聯絡人 || '未填'}
                           {m.緊急聯絡人關係 ? `（${m.緊急聯絡人關係}）` : ''}
                         </span>
                         {m.緊急連絡人手機 && (
                           <a
                             href={`tel:${m.緊急連絡人手機.replace(/[^0-9+]/g, '')}`}
-                            className="inline-flex min-h-[48px] items-center whitespace-nowrap font-semibold text-sky-700 dark:text-sky-400 tabular-nums"
+                            className="inline-flex items-center whitespace-nowrap font-semibold text-sky-700 dark:text-sky-400 tabular-nums py-0.5"
                           >
                             {m.緊急連絡人手機}
                           </a>
                         )}
                       </div>
                     )}
-                  </div>
 
-                  {(m.銀行代碼 || m.匯款帳號) && (
-                    <div className="ui-sub tabular-nums break-all">
-                      匯款帳號：{m.銀行代碼 ? `${m.銀行代碼} ` : ''}
-                      {m.匯款帳號}
-                    </div>
-                  )}
-
-                  {/* 血型（僅本人同意分享者顯示，預設遮蔽） */}
-                  {m.血型同意分享 && m.血型 && (
-                    <div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setRevealedBloodIds((prev) => ({
-                            ...prev,
-                            [m.人員ID]: !prev[m.人員ID],
-                          }))
-                        }
-                        className="-ml-2 inline-flex min-h-[48px] items-center gap-2 px-2 text-xs font-semibold text-slate-700 dark:text-slate-300"
-                      >
+                    {(m.銀行代碼 || m.匯款帳號) && (
+                      <div className="tabular-nums break-all">
+                        <span className="text-slate-600 dark:text-slate-400">匯款帳號：</span>
                         <span>
-                          血型：{bloodRevealed ? `${m.血型} 型` : '●●（點按檢視）'}
+                          {m.銀行代碼 ? `${m.銀行代碼} ` : ''}
+                          {m.匯款帳號}
                         </span>
-                        {bloodRevealed ? (
-                          <EyeOff className="h-4 w-4" aria-hidden="true" />
-                        ) : (
-                          <Eye className="h-4 w-4" aria-hidden="true" />
-                        )}
-                      </button>
-                    </div>
-                  )}
+                      </div>
+                    )}
+
+                    {m.血型同意分享 && m.血型 && (
+                      <div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setRevealedBloodIds((prev) => ({
+                              ...prev,
+                              [m.人員ID]: !prev[m.人員ID],
+                            }))
+                          }
+                          className="inline-flex items-center gap-1.5 py-0.5 text-sm font-semibold text-slate-700 dark:text-slate-300"
+                        >
+                          <span className="font-normal text-slate-600 dark:text-slate-400">
+                            血型：
+                          </span>
+                          <span>{bloodRevealed ? `${m.血型} 型` : '●●（點按檢視）'}</span>
+                          {bloodRevealed ? (
+                            <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                          ) : (
+                            <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
               );
             })}
@@ -1073,6 +1124,35 @@ export function TripTab() {
                 placeholder="例如：阿岳（領隊）"
                 className="ui-input"
               />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="ui-label mb-1">性別</label>
+                <select
+                  value={memberDraft.性別 || ''}
+                  onChange={(e) => setMemberDraft({ ...memberDraft, 性別: e.target.value })}
+                  className="ui-input"
+                >
+                  <option value="">不填寫</option>
+                  <option value="男">男</option>
+                  <option value="女">女</option>
+                  <option value="其他">其他</option>
+                </select>
+              </div>
+              <div>
+                <label className="ui-label mb-1">年紀</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={120}
+                  inputMode="numeric"
+                  value={memberDraft.年紀 || ''}
+                  onChange={(e) => setMemberDraft({ ...memberDraft, 年紀: e.target.value })}
+                  placeholder="例如：32"
+                  className="ui-input tabular-nums"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-2 gap-3">

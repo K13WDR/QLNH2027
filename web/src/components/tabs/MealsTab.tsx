@@ -33,6 +33,24 @@ export function MealsTab() {
     飲食習慣: '葷食',
     是否租睡袋: false,
     租借晚數與備註: '',
+    訂餐金額: 0,
+    訂餐付款人ID: '',
+    租睡袋金額: 0,
+    租睡袋付款人ID: '',
+  });
+
+  // 統一套用訂餐／租睡袋單價與付款人彈窗
+  const [batchModalOpen, setBatchModalOpen] = useState(false);
+  const [batchDraft, setBatchDraft] = useState<{
+    mealPrice: number | '';
+    mealPayerId: string;
+    bagPrice: number | '';
+    bagPayerId: string;
+  }>({
+    mealPrice: '',
+    mealPayerId: '',
+    bagPrice: '',
+    bagPayerId: '',
   });
 
   const [mealModalOpen, setMealModalOpen] = useState(false);
@@ -68,22 +86,28 @@ export function MealsTab() {
   const orderSummary = useMemo(() => {
     let mealOrderCount = 0;
     let bagRentalCount = 0;
+    let totalOrderFee = 0;
     const dietCounts = new Map<string, number>();
 
     for (const m of members) {
       const ord = orderMap.get(m.人員ID);
       if (ord?.是否訂餐) {
         mealOrderCount++;
+        totalOrderFee += Math.max(0, Math.round(Number(ord.訂餐金額) || 0));
         const diet = (ord.飲食習慣 || '葷食').trim() || '葷食';
         dietCounts.set(diet, (dietCounts.get(diet) || 0) + 1);
       }
-      if (ord?.是否租睡袋) bagRentalCount++;
+      if (ord?.是否租睡袋) {
+        bagRentalCount++;
+        totalOrderFee += Math.max(0, Math.round(Number(ord.租睡袋金額) || 0));
+      }
     }
 
     return {
       totalMembers: members.length,
       mealOrderCount,
       bagRentalCount,
+      totalOrderFee,
       dietBreakdown: Array.from(dietCounts.entries()),
     };
   }, [members, orderMap]);
@@ -156,6 +180,7 @@ export function MealsTab() {
 
   function openEditOrder(member: Member) {
     const existing = orderMap.get(member.人員ID);
+    const defaultPayer = myMemberId || members[0]?.人員ID || member.人員ID;
     setOrderDirty(false);
     setEditingOrderMember(member);
     setOrderDraft({
@@ -164,6 +189,10 @@ export function MealsTab() {
       飲食習慣: existing?.飲食習慣 || '葷食',
       是否租睡袋: Boolean(existing?.是否租睡袋),
       租借晚數與備註: existing?.租借晚數與備註 || '',
+      訂餐金額: Number(existing?.訂餐金額) || 0,
+      訂餐付款人ID: existing?.訂餐付款人ID || defaultPayer,
+      租睡袋金額: Number(existing?.租睡袋金額) || 0,
+      租睡袋付款人ID: existing?.租睡袋付款人ID || defaultPayer,
     });
   }
 
@@ -171,15 +200,62 @@ export function MealsTab() {
     e.preventDefault();
     if (!editingOrderMember) return;
     const exists = orderMap.has(editingOrderMember.人員ID);
+    const mealAmt = Math.max(0, Math.round(Number(orderDraft.訂餐金額) || 0));
+    const bagAmt = Math.max(0, Math.round(Number(orderDraft.租睡袋金額) || 0));
     mutateRecord('訂餐租借', exists ? 'patch' : 'upsert', editingOrderMember.人員ID, {
       ...orderDraft,
       訂餐餐別備註: orderDraft.訂餐餐別備註.trim(),
       飲食習慣: orderDraft.飲食習慣.trim() || '葷食',
       租借晚數與備註: orderDraft.租借晚數與備註.trim(),
+      訂餐金額: mealAmt,
+      訂餐付款人ID: mealAmt > 0 ? orderDraft.訂餐付款人ID || '' : '',
+      租睡袋金額: bagAmt,
+      租睡袋付款人ID: bagAmt > 0 ? orderDraft.租睡袋付款人ID || '' : '',
     });
     setOrderDirty(false);
     setEditingOrderMember(null);
-    showToast(`已更新 ${shortName(editingOrderMember.人員ID)} 的訂餐與睡袋需求`);
+    showToast(`已更新 ${shortName(editingOrderMember.人員ID)} 的訂餐與睡袋費用`);
+  }
+
+  function openBatchPriceModal() {
+    const firstMeal = memberOrders.find((o) => o.是否訂餐 && Number(o.訂餐金額) > 0);
+    const firstBag = memberOrders.find((o) => o.是否租睡袋 && Number(o.租睡袋金額) > 0);
+    const fallbackPayer = myMemberId || members[0]?.人員ID || '';
+    setBatchDraft({
+      mealPrice: firstMeal ? Number(firstMeal.訂餐金額) : '',
+      mealPayerId: firstMeal?.訂餐付款人ID || fallbackPayer,
+      bagPrice: firstBag ? Number(firstBag.租睡袋金額) : '',
+      bagPayerId: firstBag?.租睡袋付款人ID || fallbackPayer,
+    });
+    setBatchModalOpen(true);
+  }
+
+  function applyBatchPrices(e: React.FormEvent) {
+    e.preventDefault();
+    const mealAmt = batchDraft.mealPrice === '' ? null : Math.max(0, Math.round(Number(batchDraft.mealPrice) || 0));
+    const bagAmt = batchDraft.bagPrice === '' ? null : Math.max(0, Math.round(Number(batchDraft.bagPrice) || 0));
+    let updated = 0;
+
+    for (const m of members) {
+      const ord = orderMap.get(m.人員ID);
+      if (!ord) continue;
+      const patch: Record<string, unknown> = {};
+      if (ord.是否訂餐 && mealAmt !== null) {
+        patch.訂餐金額 = mealAmt;
+        patch.訂餐付款人ID = mealAmt > 0 ? batchDraft.mealPayerId : '';
+      }
+      if (ord.是否租睡袋 && bagAmt !== null) {
+        patch.租睡袋金額 = bagAmt;
+        patch.租睡袋付款人ID = bagAmt > 0 ? batchDraft.bagPayerId : '';
+      }
+      if (Object.keys(patch).length > 0) {
+        mutateRecord('訂餐租借', 'patch', m.人員ID, patch);
+        updated += 1;
+      }
+    }
+
+    setBatchModalOpen(false);
+    showToast(updated > 0 ? `已套用至 ${updated} 位隊員並自動計入分帳` : '沒有已勾選訂餐或租睡袋的隊員');
   }
 
   async function copyHutOrderSummary() {
@@ -278,7 +354,7 @@ export function MealsTab() {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* 子視圖切換 */}
       <div className="grid grid-cols-2 gap-2">
         {(
@@ -303,28 +379,36 @@ export function MealsTab() {
       </div>
 
       {subView === 'orders' ? (
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* 統計總覽 */}
-          <section className="flex items-end justify-between gap-4 px-1">
+          <section className="flex flex-wrap items-end justify-between gap-3 px-1">
             <div className="min-w-0">
               <div className="ui-sub">山莊訂餐人數</div>
               <div className="mt-[2px] ui-kpi">
                 {orderSummary.mealOrderCount} / {orderSummary.totalMembers} 人
               </div>
-              <div className="mt-[2px] ui-sub">
+              <div className="mt-[2px] ui-sub tabular-nums">
                 租睡袋 {orderSummary.bagRentalCount} 人
+                {orderSummary.totalOrderFee > 0
+                  ? ` · 費用 $${orderSummary.totalOrderFee.toLocaleString()}（已計入分帳）`
+                  : ''}
                 {orderSummary.dietBreakdown.length > 0
                   ? ` · ${orderSummary.dietBreakdown.map(([d, c]) => `${d} ${c}`).join('、')}`
                   : ''}
               </div>
             </div>
-            <button
-              type="button"
-              onClick={() => void copyHutOrderSummary()}
-              className="ui-btn-text -mr-2 shrink-0"
-            >
-              複製給協作
-            </button>
+            <div className="flex items-center gap-2 -mr-2">
+              <button type="button" onClick={openBatchPriceModal} className="ui-btn-text">
+                統一設價錢
+              </button>
+              <button
+                type="button"
+                onClick={() => void copyHutOrderSummary()}
+                className="ui-btn-text"
+              >
+                複製給協作
+              </button>
+            </div>
           </section>
 
           {/* 隊員訂餐與租睡袋清單 */}
@@ -335,9 +419,21 @@ export function MealsTab() {
               const wantBag = Boolean(ord?.是否租睡袋);
               const car = vehicles.find((v) => v.車輛ID === m.搭乘車輛ID);
               const palette = getCarPalette(car?.色系標籤);
+              const mealFeeText =
+                wantMeal && Number(ord?.訂餐金額) > 0
+                  ? `訂餐 $${Number(ord?.訂餐金額).toLocaleString()}${
+                      ord?.訂餐付款人ID ? `（${shortName(ord.訂餐付款人ID)}付）` : '（未選付款人）'
+                    }`
+                  : '';
+              const bagFeeText =
+                wantBag && Number(ord?.租睡袋金額) > 0
+                  ? `睡袋 $${Number(ord?.租睡袋金額).toLocaleString()}${
+                      ord?.租睡袋付款人ID ? `（${shortName(ord.租睡袋付款人ID)}付）` : '（未選付款人）'
+                    }`
+                  : '';
 
               return (
-                <div key={m.人員ID} className="p-4 space-y-3">
+                <div key={m.人員ID} className="p-4 space-y-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2 ui-item">
@@ -349,9 +445,11 @@ export function MealsTab() {
                         <span>{shortName(m.人員ID)}</span>
                         {m.人員ID === myMemberId && <span className="ui-sub">（我）</span>}
                       </div>
-                      <div className="mt-[2px] ui-sub">
+                      <div className="mt-[2px] ui-sub tabular-nums">
                         {[
                           ord?.飲食習慣 || '葷食',
+                          mealFeeText,
+                          bagFeeText,
                           ord?.訂餐餐別備註,
                           ord?.租借晚數與備註,
                         ]
@@ -362,9 +460,9 @@ export function MealsTab() {
                     <button
                       type="button"
                       onClick={() => openEditOrder(m)}
-                      className="ui-btn-text -mr-2 -mt-2 shrink-0"
+                      className="ui-btn-text -mr-2 -mt-1 shrink-0"
                     >
-                      備註
+                      費用／備註
                     </button>
                   </div>
 
@@ -636,6 +734,76 @@ export function MealsTab() {
                 />
               </div>
 
+              {/* 訂餐費用與付款人（自動計入分帳） */}
+              <div className="grid grid-cols-2 gap-3 border-t border-slate-200 dark:border-slate-800 pt-3">
+                <div>
+                  <label className="ui-label mb-1">訂餐價錢（元）</label>
+                  <input
+                    type="number"
+                    min={0}
+                    inputMode="numeric"
+                    value={orderDraft.訂餐金額 || ''}
+                    onChange={(e) =>
+                      setOrderDraft({ ...orderDraft, 訂餐金額: Number(e.target.value) || 0 })
+                    }
+                    placeholder="0"
+                    className="ui-input tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="ui-label mb-1">訂餐付款人</label>
+                  <select
+                    value={orderDraft.訂餐付款人ID || ''}
+                    onChange={(e) =>
+                      setOrderDraft({ ...orderDraft, 訂餐付款人ID: e.target.value })
+                    }
+                    className="ui-input"
+                  >
+                    <option value="">請選擇</option>
+                    {members.map((m) => (
+                      <option key={m.人員ID} value={m.人員ID}>
+                        {m.姓名}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              {/* 租睡袋費用與付款人（自動計入分帳） */}
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="ui-label mb-1">租睡袋價錢（元）</label>
+                  <input
+                    type="number"
+                    min={0}
+                    inputMode="numeric"
+                    value={orderDraft.租睡袋金額 || ''}
+                    onChange={(e) =>
+                      setOrderDraft({ ...orderDraft, 租睡袋金額: Number(e.target.value) || 0 })
+                    }
+                    placeholder="0"
+                    className="ui-input tabular-nums"
+                  />
+                </div>
+                <div>
+                  <label className="ui-label mb-1">租睡袋付款人</label>
+                  <select
+                    value={orderDraft.租睡袋付款人ID || ''}
+                    onChange={(e) =>
+                      setOrderDraft({ ...orderDraft, 租睡袋付款人ID: e.target.value })
+                    }
+                    className="ui-input"
+                  >
+                    <option value="">請選擇</option>
+                    {members.map((m) => (
+                      <option key={m.人員ID} value={m.人員ID}>
+                        {m.姓名}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
               <div>
                 <label className="ui-label mb-1">睡袋租借晚數與備註</label>
                 <input
@@ -664,6 +832,112 @@ export function MealsTab() {
             </form>
           </div>
         )}
+      </ModalPortal>
+
+      {/* 統一設定訂餐與租睡袋單價與付款人 Modal */}
+      <ModalPortal isOpen={batchModalOpen} onClose={() => setBatchModalOpen(false)}>
+        <div className="ui-sheet">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+            <h3 className="ui-title">統一設定價錢與付款人</h3>
+            <button
+              type="button"
+              onClick={() => setBatchModalOpen(false)}
+              className="-mr-2 flex h-12 w-12 items-center justify-center rounded-lg text-slate-600 dark:text-slate-400"
+              aria-label="關閉"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <form onSubmit={applyBatchPrices} className="mt-4 space-y-4">
+            <p className="ui-sub">
+              會批次套用到所有已勾選「要訂餐」或「租睡袋」的隊員，並自動計入分帳；留空表示該項不修改。
+            </p>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="ui-label mb-1">每人訂餐價錢（元）</label>
+                <input
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  value={batchDraft.mealPrice}
+                  onChange={(e) =>
+                    setBatchDraft({
+                      ...batchDraft,
+                      mealPrice: e.target.value === '' ? '' : Number(e.target.value),
+                    })
+                  }
+                  placeholder="例如：700"
+                  className="ui-input tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="ui-label mb-1">訂餐付款人</label>
+                <select
+                  value={batchDraft.mealPayerId}
+                  onChange={(e) => setBatchDraft({ ...batchDraft, mealPayerId: e.target.value })}
+                  className="ui-input"
+                >
+                  <option value="">請選擇</option>
+                  {members.map((m) => (
+                    <option key={m.人員ID} value={m.人員ID}>
+                      {m.姓名}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="ui-label mb-1">每人租睡袋價錢（元）</label>
+                <input
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  value={batchDraft.bagPrice}
+                  onChange={(e) =>
+                    setBatchDraft({
+                      ...batchDraft,
+                      bagPrice: e.target.value === '' ? '' : Number(e.target.value),
+                    })
+                  }
+                  placeholder="例如：400"
+                  className="ui-input tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="ui-label mb-1">租睡袋付款人</label>
+                <select
+                  value={batchDraft.bagPayerId}
+                  onChange={(e) => setBatchDraft({ ...batchDraft, bagPayerId: e.target.value })}
+                  className="ui-input"
+                >
+                  <option value="">請選擇</option>
+                  {members.map((m) => (
+                    <option key={m.人員ID} value={m.人員ID}>
+                      {m.姓名}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button type="submit" className="ui-btn-primary flex-1">
+                套用並計入分帳
+              </button>
+              <button
+                type="button"
+                onClick={() => setBatchModalOpen(false)}
+                className="ui-btn-secondary"
+              >
+                取消
+              </button>
+            </div>
+          </form>
+        </div>
       </ModalPortal>
 
       {/* 各餐規劃新增／編輯 Modal */}

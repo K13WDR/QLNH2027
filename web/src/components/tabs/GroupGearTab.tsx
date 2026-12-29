@@ -41,21 +41,31 @@ export function GroupGearTab() {
     單件重量g: 0,
   });
 
+  // 公裝的攜帶車輛一律跟隨「裝備負責人」搭乘的車輛（若未指派負責人則退回原欄位）
+  const getEffectiveCarId = (item: GroupGear): string => {
+    if (item.裝備負責人ID) {
+      const owner = members.find((m) => m.人員ID === item.裝備負責人ID);
+      if (owner) return owner.搭乘車輛ID || '';
+    }
+    return item.攜帶車輛ID || '';
+  };
+
   const carStats = useMemo(() => {
     return vehicles.map((v) => {
-      const items = groupGear.filter((g) => g.攜帶車輛ID === v.車輛ID);
+      const items = groupGear.filter((g) => getEffectiveCarId(g) === v.車輛ID);
       const outCount = items.filter((g) => g.已帶出).length;
       const backCount = items.filter((g) => g.已帶回).length;
       return { vehicle: v, items, total: items.length, outCount, backCount };
     });
-  }, [vehicles, groupGear]);
+  }, [vehicles, groupGear, members]);
 
   const unassignedGear = useMemo(
     () =>
-      groupGear.filter(
-        (g) => !g.攜帶車輛ID || !vehicles.some((v) => v.車輛ID === g.攜帶車輛ID),
-      ),
-    [groupGear, vehicles],
+      groupGear.filter((g) => {
+        const carId = getEffectiveCarId(g);
+        return !carId || !vehicles.some((v) => v.車輛ID === carId);
+      }),
+    [groupGear, vehicles, members],
   );
 
   const memberWeightStats = useMemo(
@@ -117,9 +127,12 @@ export function GroupGearTab() {
     e.preventDefault();
     if (!draft.裝備項目.trim()) return;
     const id = editingId || generateUniqueId('G', myMemberId);
+    const ownerCarId =
+      members.find((m) => m.人員ID === draft.裝備負責人ID)?.搭乘車輛ID || '';
     mutateRecord('團體裝備', editingId ? 'patch' : 'upsert', id, {
       ...draft,
       裝備項目: draft.裝備項目.trim(),
+      攜帶車輛ID: ownerCarId,
       需求數量: Math.max(1, Number(draft.需求數量) || 1),
       單件重量g: Math.max(0, Number(draft.單件重量g) || 0),
     });
@@ -146,10 +159,10 @@ export function GroupGearTab() {
       ? groupGear
       : assignCarFilter === 'UNASSIGNED'
         ? unassignedGear
-        : groupGear.filter((g) => g.攜帶車輛ID === assignCarFilter);
+        : groupGear.filter((g) => getEffectiveCarId(g) === assignCarFilter);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* 視圖切換 */}
       <div className="grid grid-cols-2 gap-2">
         {(
@@ -480,44 +493,40 @@ export function GroupGearTab() {
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <div>
-                        <label className="ui-label mb-1">負責人</label>
+                        <label className="ui-label mb-1">
+                          負責人（車輛自動跟隨
+                          {(() => {
+                            const cid = getEffectiveCarId(item);
+                            const v = vehicles.find((car) => car.車輛ID === cid);
+                            return v ? `：${v.色系標籤}車` : '：未分車';
+                          })()}
+                          ）
+                        </label>
                         <select
                           value={item.裝備負責人ID}
-                          onChange={(e) =>
+                          onChange={(e) => {
+                            const nextOwnerId = e.target.value;
+                            const nextCarId =
+                              members.find((m) => m.人員ID === nextOwnerId)?.搭乘車輛ID || '';
                             mutateRecord('團體裝備', 'patch', item.公裝ID, {
-                              裝備負責人ID: e.target.value,
-                            })
-                          }
+                              裝備負責人ID: nextOwnerId,
+                              攜帶車輛ID: nextCarId,
+                            });
+                          }}
                           className="ui-input"
                         >
                           <option value="">未指派</option>
-                          {members.map((m) => (
-                            <option key={m.人員ID} value={m.人員ID}>
-                              {m.姓名}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <label className="ui-label mb-1">攜帶車輛</label>
-                        <select
-                          value={item.攜帶車輛ID}
-                          onChange={(e) =>
-                            mutateRecord('團體裝備', 'patch', item.公裝ID, {
-                              攜帶車輛ID: e.target.value,
-                            })
-                          }
-                          className="ui-input"
-                        >
-                          <option value="">未分車</option>
-                          {vehicles.map((v) => (
-                            <option key={v.車輛ID} value={v.車輛ID}>
-                              {v.色系標籤}車 · {v.車輛名稱}
-                            </option>
-                          ))}
+                          {members.map((m) => {
+                            const v = vehicles.find((car) => car.車輛ID === m.搭乘車輛ID);
+                            return (
+                              <option key={m.人員ID} value={m.人員ID}>
+                                {m.姓名}
+                                {v ? `（${v.色系標籤}車）` : '（未分車）'}
+                              </option>
+                            );
+                          })}
                         </select>
                       </div>
 
@@ -618,37 +627,42 @@ export function GroupGearTab() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="ui-label mb-1">負責人</label>
-                <select
-                  value={draft.裝備負責人ID}
-                  onChange={(e) => setDraft({ ...draft, 裝備負責人ID: e.target.value })}
-                  className="ui-input"
-                >
-                  <option value="">未指派</option>
-                  {members.map((m) => (
+            <div>
+              <label className="ui-label mb-1">
+                負責人（攜帶車輛自動跟隨負責人
+                {(() => {
+                  const ownerCarId =
+                    members.find((m) => m.人員ID === draft.裝備負責人ID)?.搭乘車輛ID || '';
+                  const car = vehicles.find((v) => v.車輛ID === ownerCarId);
+                  return car ? `：${car.色系標籤}車` : '：未分車';
+                })()}
+                ）
+              </label>
+              <select
+                value={draft.裝備負責人ID}
+                onChange={(e) => {
+                  const nextOwnerId = e.target.value;
+                  const nextCarId =
+                    members.find((m) => m.人員ID === nextOwnerId)?.搭乘車輛ID || '';
+                  setDraft({
+                    ...draft,
+                    裝備負責人ID: nextOwnerId,
+                    攜帶車輛ID: nextCarId,
+                  });
+                }}
+                className="ui-input"
+              >
+                <option value="">未指派</option>
+                {members.map((m) => {
+                  const car = vehicles.find((v) => v.車輛ID === m.搭乘車輛ID);
+                  return (
                     <option key={m.人員ID} value={m.人員ID}>
                       {m.姓名}
+                      {car ? `（${car.色系標籤}車）` : '（未分車）'}
                     </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="ui-label mb-1">攜帶車輛</label>
-                <select
-                  value={draft.攜帶車輛ID}
-                  onChange={(e) => setDraft({ ...draft, 攜帶車輛ID: e.target.value })}
-                  className="ui-input"
-                >
-                  <option value="">未分車</option>
-                  {vehicles.map((v) => (
-                    <option key={v.車輛ID} value={v.車輛ID}>
-                      {v.色系標籤}車 · {v.車輛名稱}
-                    </option>
-                  ))}
-                </select>
-              </div>
+                  );
+                })}
+              </select>
             </div>
 
             <div>
