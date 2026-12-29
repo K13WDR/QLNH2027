@@ -1,5 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Copy, Eye, EyeOff, Loader2, PhoneCall, RefreshCw, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Copy,
+  Eye,
+  EyeOff,
+  Loader2,
+  MessageSquareWarning,
+  Navigation,
+  PhoneCall,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+  X,
+} from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { formatTaiwanDateTime } from '../../utils/date';
 import { ModalPortal } from '../common/ModalPortal';
@@ -44,9 +58,10 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
   const [smsRecipient, setSmsRecipient] = useState('');
   const [showBloodTypes, setShowBloodTypes] = useState(false);
 
+  // 開啟時自動嘗試離線 GPS 衛星定位並帶入留守人電話
   const refreshGps = useCallback(() => {
     if (!('geolocation' in navigator)) {
-      setGpsError('這支手機或瀏覽器不支援 GPS 定位');
+      setGpsError('此瀏覽器或裝置不支援 GPS 定位');
       return;
     }
     setLocating(true);
@@ -71,9 +86,9 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
       (err) => {
         setLocating(false);
         if (err.code === err.PERMISSION_DENIED) {
-          setGpsError('尚未允許定位權限，請至手機設定開啟位置存取');
+          setGpsError('未授權定位權限，請至手機設定允許此網站存取位置（無網路也能抓衛星 GPS）');
         } else if (err.code === err.TIMEOUT) {
-          setGpsError('衛星訊號較弱逾時，請移至空曠處再按重新定位');
+          setGpsError('GPS 衛星訊號較弱逾時，請移至空曠處再按「重新定位」');
         } else {
           setGpsError('目前無法取得定位，請移至空曠處重試');
         }
@@ -134,16 +149,16 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
     }`;
     try {
       await navigator.clipboard.writeText(text);
-      showToast('已複製座標');
+      showToast('已複製 GPS 座標');
     } catch {
-      showToast('無法自動複製，請直接抄錄畫面座標');
+      showToast('無法自動複製，請直接抄錄畫面大字座標');
     }
   }
 
   async function copySmsDraft() {
     try {
       await navigator.clipboard.writeText(smsDraftBody);
-      showToast('已複製求救簡訊草稿');
+      showToast('已複製求救簡訊草稿，可貼上衛星訊息或 SMS 發送');
     } catch {
       showToast('無法自動複製草稿');
     }
@@ -151,7 +166,11 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
 
   function handleMarkSafeDown() {
     if (!trip) return;
-    if (!window.confirm('確定要回報全員已平安下山，並停止留守逾時通知嗎？')) {
+    if (
+      !window.confirm(
+        '確定要回報「全員已平安下山」嗎？\n送出後將停止後端留守逾時自動推播警報。',
+      )
+    ) {
       return;
     }
     mutateRecord('行程資訊', 'patch', trip.行程ID, {
@@ -161,144 +180,168 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
     });
     showToast(
       isOnline
-        ? '已回報全員平安下山'
-        : '已先記在手機，恢復訊號後會自動送出',
+        ? '已標記全員平安下山，正在同步停止留守警報！'
+        : '已記錄平安下山（離線暫存，恢復訊號後會立即送出）',
     );
   }
 
   return (
     <ModalPortal isOpen={isOpen} onClose={onClose}>
-      <div className="ui-sheet space-y-6">
-        <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
-          <div>
-            <h2 className="ui-title text-rose-700 dark:text-rose-400">緊急救難與定位</h2>
-            <p className="mt-[2px] ui-sub">離線可開啟，衛星定位不需行動網路</p>
+      <div className="modal-sheet space-y-4">
+        {/* 頂部緊急標題 */}
+        <div className="flex items-center justify-between gap-2 border-b-2 border-rose-300 dark:border-rose-800 pb-3">
+          <div className="flex items-center gap-2 text-rose-800 dark:text-rose-300">
+            <ShieldAlert className="h-6 w-6 shrink-0" />
+            <div>
+              <h2 className="text-lg font-black leading-tight">緊急救難與離線定位</h2>
+              <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                100% 離線可開啟 · 衛星 GPS 不需行動網路
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="-mr-2 -mt-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-slate-600 dark:text-slate-400"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-slate-700 dark:text-slate-200"
             aria-label="關閉緊急頁"
           >
-            <X className="h-5 w-5" aria-hidden="true" />
+            <X className="h-6 w-6" />
           </button>
         </div>
 
-        {/* 1. 撥打 119 / 112 */}
+        {/* 1. 一鍵撥打 119 / 112（超大高對比按鈕） */}
         <div className="grid grid-cols-2 gap-3">
           <a
             href="tel:119"
-            className="flex min-h-[56px] flex-col items-center justify-center rounded-lg bg-rose-700 px-3 py-2 text-white active:bg-rose-800"
+            className="flex min-h-[60px] flex-col items-center justify-center rounded-2xl bg-rose-700 px-3 py-3 text-white shadow-md active:scale-95"
           >
-            <span className="inline-flex items-center gap-2 text-base font-bold leading-[1.25]">
-              <PhoneCall className="h-4 w-4" aria-hidden="true" />
+            <div className="flex items-center gap-1.5 text-lg font-black">
+              <PhoneCall className="h-5 w-5" />
               撥打 119
-            </span>
-            <span className="mt-[2px] text-xs font-normal text-rose-100">消防救護</span>
+            </div>
+            <span className="text-xs font-bold text-rose-100">有訊號消防救護</span>
           </a>
 
           <a
             href="tel:112"
-            className="flex min-h-[56px] flex-col items-center justify-center rounded-lg border-2 border-rose-700 dark:border-rose-400 bg-white dark:bg-slate-900 px-3 py-2 text-rose-700 dark:text-rose-300 active:bg-rose-50"
+            className="flex min-h-[60px] flex-col items-center justify-center rounded-2xl bg-amber-700 px-3 py-3 text-white shadow-md active:scale-95"
           >
-            <span className="inline-flex items-center gap-2 text-base font-bold leading-[1.25]">
-              <PhoneCall className="h-4 w-4" aria-hidden="true" />
+            <div className="flex items-center gap-1.5 text-lg font-black">
+              <PhoneCall className="h-5 w-5" />
               撥打 112
-            </span>
-            <span className="mt-[2px] text-xs font-normal text-slate-600 dark:text-slate-400">
-              無訊號緊急救難
-            </span>
+            </div>
+            <span className="text-xs font-bold text-amber-100">無 SIM / 跨電信求救</span>
           </a>
         </div>
 
-        {/* 2. 衛星座標、海拔、誤差與定位時間 */}
-        <section className="space-y-3">
+        {/* 2. 大字 GPS 座標、海拔、誤差與定位時間 */}
+        <section className="rounded-2xl border-2 border-slate-900 dark:border-sky-400 bg-slate-950 text-white p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
-            <h3 className="ui-title">目前座標（WGS84）</h3>
+            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-sky-300">
+              <Navigation className="h-4 w-4" />
+              目前衛星座標（WGS84 十進位）
+            </span>
             <button
               type="button"
               disabled={locating}
               onClick={refreshGps}
-              className="ui-btn-text -mr-2"
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-white/15 px-3 py-1.5 text-xs font-extrabold text-white active:scale-95 disabled:opacity-60"
             >
               {locating ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                <RefreshCw className="h-4 w-4" />
               )}
-              <span>{locating ? '定位中' : '重新定位'}</span>
+              {locating ? '定位中...' : '重新定位'}
             </button>
           </div>
 
-          <div className="rounded-xl border-2 border-slate-900 dark:border-sky-400 bg-slate-950 p-4 text-white space-y-3">
-            {gps ? (
-              <>
-                <div className="font-mono text-[28px] font-bold leading-[1.25] tabular-nums select-all">
-                  <div>{gps.lat.toFixed(5)}</div>
-                  <div>{gps.lng.toFixed(5)}</div>
+          {gps ? (
+            <div className="space-y-2">
+              <div className="rounded-xl bg-white/10 p-3 text-center font-mono">
+                <div className="text-2xl sm:text-3xl font-black tracking-wide text-amber-300 tabular-nums select-all">
+                  {gps.lat.toFixed(5)}
                 </div>
+                <div className="text-2xl sm:text-3xl font-black tracking-wide text-sky-300 tabular-nums select-all">
+                  {gps.lng.toFixed(5)}
+                </div>
+              </div>
 
-                <div className="grid grid-cols-3 gap-2 border-t border-slate-800 pt-3 text-xs font-normal text-slate-300">
-                  <div>
-                    <div>海拔</div>
-                    <div className="mt-[2px] text-sm font-bold text-white tabular-nums">
-                      {gps.altitude !== null ? `${gps.altitude}m` : '未提供'}
-                    </div>
-                  </div>
-                  <div>
-                    <div>誤差</div>
-                    <div className="mt-[2px] text-sm font-bold text-white tabular-nums">
-                      {gps.accuracy !== null ? `±${gps.accuracy}m` : '未知'}
-                    </div>
-                  </div>
-                  <div>
-                    <div>定位時間</div>
-                    <div className="mt-[2px] text-sm font-bold text-white tabular-nums">
-                      {formatTaiwanDateTime(gps.fixedAt)}
-                    </div>
+              <div className="grid grid-cols-3 gap-2 text-center text-xs">
+                <div className="rounded-xl bg-white/10 p-2">
+                  <div className="text-slate-300 font-bold">海拔高度</div>
+                  <div className="mt-0.5 text-base font-black text-white tabular-nums">
+                    {gps.altitude !== null ? `${gps.altitude}m` : '未提供'}
                   </div>
                 </div>
+                <div className="rounded-xl bg-white/10 p-2">
+                  <div className="text-slate-300 font-bold">水平誤差</div>
+                  <div className="mt-0.5 text-base font-black text-emerald-300 tabular-nums">
+                    {gps.accuracy !== null ? `±${gps.accuracy}m` : '未知'}
+                  </div>
+                </div>
+                <div className="rounded-xl bg-white/10 p-2">
+                  <div className="text-slate-300 font-bold">定位時間</div>
+                  <div className="mt-0.5 text-sm font-extrabold text-white tabular-nums">
+                    {formatTaiwanDateTime(gps.fixedAt)}
+                  </div>
+                </div>
+              </div>
 
-                <button
-                  type="button"
-                  onClick={() => void copyCoords()}
-                  className="inline-flex min-h-[48px] w-full items-center justify-center gap-2 rounded-lg bg-white text-slate-950 text-sm font-semibold active:bg-slate-200"
-                >
-                  <Copy className="h-4 w-4" aria-hidden="true" />
-                  <span>複製座標</span>
-                </button>
-              </>
-            ) : (
-              <p className="text-sm font-normal leading-[1.55] text-slate-200">
-                {locating ? '正在接收衛星訊號，請稍候...' : gpsError || '請點右上重新定位'}
-              </p>
-            )}
-          </div>
+              <button
+                type="button"
+                onClick={() => void copyCoords()}
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-sky-400 text-slate-950 text-sm font-black active:scale-95"
+              >
+                <Copy className="h-4 w-4" />
+                複製座標給 119 / 留守人
+              </button>
+            </div>
+          ) : (
+            <div className="rounded-xl bg-white/10 p-4 text-center space-y-2">
+              {locating ? (
+                <p className="text-sm font-bold text-sky-200">
+                  正在接收 GPS 衛星訊號，請稍候...
+                </p>
+              ) : (
+                <p className="text-sm font-bold text-amber-200">
+                  {gpsError || '尚無定位資料，請點右上「重新定位」'}
+                </p>
+              )}
+            </div>
+          )}
         </section>
 
-        {/* 3. 求救簡訊草稿 */}
-        <section className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-4">
-          <h3 className="ui-title">求救簡訊草稿</h3>
+        {/* 3. 求救簡訊草稿產生器（由使用者自行確認並送出） */}
+        <section className="rounded-2xl border-2 border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/70 p-3.5 space-y-3">
+          <div className="flex items-center gap-2 text-slate-900 dark:text-white">
+            <MessageSquareWarning className="h-5 w-5 text-rose-700 dark:text-rose-400 shrink-0" />
+            <h3 className="text-sm font-extrabold">求救簡訊草稿（開啟原生簡訊由您自行送出）</h3>
+          </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
-              <label className="ui-label mb-1">收件號碼</label>
+              <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                收件號碼（預設留守人或 119）
+              </label>
               <input
                 type="tel"
                 inputMode="tel"
                 value={smsRecipient}
                 onChange={(e) => setSmsRecipient(e.target.value)}
                 placeholder="119 或留守人手機"
-                className="ui-input tabular-nums"
+                className="input-field text-sm font-mono"
               />
             </div>
 
             <div>
-              <label className="ui-label mb-1">現場傷況</label>
+              <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
+                現場傷況快速選擇
+              </label>
               <select
                 value={injuryStatus}
                 onChange={(e) => setInjuryStatus(e.target.value)}
-                className="ui-input"
+                className="input-field text-sm font-bold"
               >
                 {INJURY_PRESETS.map((opt) => (
                   <option key={opt} value={opt}>
@@ -310,98 +353,108 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
           </div>
 
           <div>
-            <label className="ui-label mb-1">補充說明（選填）</label>
+            <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
+              補充說明（例：糧食水剩餘、明顯地標、失溫人員姓名）
+            </label>
             <input
               type="text"
               value={extraNote}
               onChange={(e) => setExtraNote(e.target.value)}
-              placeholder="例如：糧食水剩餘、地標或失溫隊員"
-              className="ui-input"
+              placeholder="選填..."
+              className="input-field text-sm"
             />
           </div>
 
-          <pre className="whitespace-pre-wrap break-words rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-3 text-xs font-normal leading-[1.5] text-slate-800 dark:text-slate-200">
+          <pre className="whitespace-pre-wrap break-words rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 p-3 text-xs font-semibold leading-relaxed text-slate-900 dark:text-slate-100">
             {smsDraftBody}
           </pre>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <a
               href={smsHref}
-              className="inline-flex min-h-[48px] items-center justify-center rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white active:bg-rose-800"
+              className="flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-rose-700 px-4 py-2.5 text-sm font-extrabold text-white active:scale-95"
             >
+              <MessageSquareWarning className="h-4 w-4" />
               開啟簡訊草稿（自行送出）
             </a>
             <button
               type="button"
               onClick={() => void copySmsDraft()}
-              className="ui-btn-secondary"
+              className="btn-secondary min-h-[48px] text-sm"
             >
-              複製文字
+              <Copy className="h-4 w-4" />
+              複製求救文字
             </button>
           </div>
         </section>
 
-        {/* 4. 留守報平安 */}
+        {/* 4. 留守平安報備快捷區（D2） */}
         {trip && (
-          <section className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-4">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="ui-title">留守報平安</h3>
-              <span className="ui-sub">
-                {trip.平安報備狀態 || '尚未出發'}
-                {trip.預計下山時間 ? ` · 預計 ${trip.預計下山時間.replace('T', ' ')}` : ''}
+          <section className="rounded-2xl border-2 border-emerald-400 dark:border-emerald-700 bg-emerald-50/70 dark:bg-emerald-950/30 p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-5 w-5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                <div className="text-sm font-extrabold text-emerald-950 dark:text-emerald-200">
+                  留守狀態：{trip.平安報備狀態 || '尚未出發'}
+                </div>
+              </div>
+              {trip.預計下山時間 && (
+                <span className="text-xs font-bold text-slate-700 dark:text-slate-200">
+                  預計下山 {trip.預計下山時間.replace('T', ' ')}（+{trip.留守寬限分鐘 ?? 60}分）
+                </span>
+              )}
+            </div>
+
+            <div className="flex items-start gap-1.5 text-xs font-semibold text-amber-950 dark:text-amber-200">
+              <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5" />
+              <span>
+                山區無網路時，報平安將暫存本機並於有訊號後才送達雲端；若接近逾時請優先以電話或衛星通訊器直接聯繫留守人。
               </span>
             </div>
 
-            <p className="ui-sub">
-              沒有訊號時，報平安會先存在手機並延遲送出；若接近逾時，請直接電話或衛星聯絡留守人。
-            </p>
-
             {trip.平安報備狀態 === '已平安下山' ? (
-              <p className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+              <div className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-extrabold text-white">
+                <CheckCircle2 className="h-4 w-4" />
                 已回報全員平安下山
                 {trip.平安報備時間 ? `（${formatTaiwanDateTime(trip.平安報備時間)}）` : ''}
-              </p>
+              </div>
             ) : (
               <button
                 type="button"
                 onClick={handleMarkSafeDown}
-                className="ui-btn-primary w-full"
+                className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2.5 text-sm font-extrabold text-white active:scale-95"
               >
-                回報全員已平安下山
+                <CheckCircle2 className="h-5 w-5" />
+                回報全員已平安下山（停止留守逾時警報）
               </button>
             )}
           </section>
         )}
 
-        {/* 5. 同意分享之血型（預設遮蔽） */}
+        {/* 5. 同意分享之隊員血型快查（預設遮蔽，僅供緊急應變） */}
         {consentedBloodMembers.length > 0 && (
-          <section className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-4">
+          <section className="rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="ui-title">隊員血型（已同意分享）</h3>
+              <span className="text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                隊員緊急血型（僅顯示本人同意分享者，預設遮蔽）
+              </span>
               <button
                 type="button"
                 onClick={() => setShowBloodTypes((v) => !v)}
-                className="ui-btn-text -mr-2"
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl border border-slate-300 dark:border-slate-600 px-3 py-1.5 text-xs font-extrabold text-slate-800 dark:text-slate-100"
               >
-                {showBloodTypes ? (
-                  <EyeOff className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <Eye className="h-4 w-4" aria-hidden="true" />
-                )}
-                <span>{showBloodTypes ? '隱藏' : '顯示'}</span>
+                {showBloodTypes ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                {showBloodTypes ? '隱藏血型' : '點擊顯示'}
               </button>
             </div>
-            <div className="ui-card ui-divider">
+            <div className="flex flex-wrap gap-2">
               {consentedBloodMembers.map((m) => (
-                <div
+                <span
                   key={m.人員ID}
-                  className="flex items-center justify-between px-4 py-3 text-sm"
+                  className="rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 px-3 py-1.5 text-xs font-extrabold text-rose-950 dark:text-rose-200"
                 >
-                  <span className="font-semibold text-slate-900 dark:text-slate-50">{m.姓名}</span>
-                  <span className="font-bold text-slate-900 dark:text-slate-50">
-                    {showBloodTypes ? `${m.血型} 型` : '●●'}
-                  </span>
-                </div>
+                  {m.姓名}：{showBloodTypes ? `${m.血型} 型` : '●●'}
+                </span>
               ))}
             </div>
           </section>

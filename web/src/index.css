@@ -19,7 +19,7 @@
     line-height: 1.5;
   }
 
-  /* 防止 iPhone 點擊輸入欄時自動放大（< 16px 會觸發縮放） */
+  /* 防止 iPhone 點擊表單欄位時自動放大畫面（iOS < 16px 會觸發縮放） */
   @media (max-width: 640px) {
     input:not([type='checkbox']):not([type='radio']),
     select,
@@ -30,85 +30,33 @@
 }
 
 @layer components {
-  /* ===== 全站統一設計系統（集中管理）=====
-   * 字級僅 4 種：28px (.ui-kpi) / 16px (.ui-title, .ui-item, .ui-amount, .ui-input) / 14px (.ui-body, 按鈕, 表格) / 12px (.ui-sub, .ui-label)
-   * 字重僅 3 種：400 (normal) / 600 (semibold) / 700 (bold)
-   * 圓角僅 3 種：卡片 12px (rounded-xl) / 按鈕與輸入框 8px (rounded-lg) / 膠囊全圓 (rounded-full)
-   * 2px 粗框只用於選中與警示狀態
-   */
-  .ui-kpi {
-    @apply text-[28px] font-bold leading-[1.2] tabular-nums tracking-tight text-slate-900 dark:text-slate-50;
+  /* 清楚區隔「可互動輸入／勾選區」與「自動計算唯讀區」 */
+  .editable-surface {
+    @apply bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-2xl shadow-sm;
   }
 
-  .ui-title {
-    @apply text-base font-bold leading-[1.25] text-slate-900 dark:text-slate-50;
+  .readonly-surface {
+    @apply bg-slate-100/90 dark:bg-slate-900/60 border border-dashed border-slate-300 dark:border-slate-700/90 rounded-2xl;
   }
 
-  .ui-item {
-    @apply text-base font-semibold leading-[1.35] text-slate-900 dark:text-slate-50;
+  .input-field {
+    @apply w-full min-h-[48px] rounded-xl border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 px-3 py-2.5 text-base text-slate-900 dark:text-slate-100 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:border-sky-700 dark:focus:border-sky-400 focus:outline-none transition-colors;
   }
 
-  .ui-amount {
-    @apply text-base font-bold leading-[1.25] tabular-nums text-slate-900 dark:text-slate-50;
+  .btn-primary {
+    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl bg-slate-900 dark:bg-sky-500 px-4 py-3 text-base font-bold text-white dark:text-slate-950 shadow-sm active:scale-[0.98] hover:bg-slate-800 dark:hover:bg-sky-400 disabled:opacity-50 transition-all;
   }
 
-  .ui-body {
-    @apply text-sm font-normal leading-[1.55] text-slate-700 dark:text-slate-200;
+  .btn-secondary {
+    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-xl border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-4 py-2.5 text-sm font-bold text-slate-800 dark:text-slate-100 active:scale-[0.98] hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-50 transition-all;
   }
 
-  .ui-sub {
-    @apply text-xs font-normal leading-[1.4] text-slate-600 dark:text-slate-400;
+  /* ≥ 48×48px 圖示按鈕（編輯／刪除等主要操作） */
+  .icon-btn {
+    @apply inline-flex min-h-[48px] min-w-[48px] items-center justify-center rounded-xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 active:scale-95 transition-all;
   }
 
-  .ui-label {
-    @apply block text-xs font-normal leading-[1.4] text-slate-600 dark:text-slate-400;
-  }
-
-  .ui-card {
-    @apply overflow-hidden rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900;
-  }
-
-  .ui-divider {
-    @apply divide-y divide-slate-200 dark:divide-slate-800;
-  }
-
-  .ui-input {
-    @apply w-full min-h-[48px] rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 py-2 text-base font-normal leading-[1.4] text-slate-900 dark:text-slate-50 placeholder:text-slate-500 dark:placeholder:text-slate-400 focus:border-2 focus:border-slate-900 dark:focus:border-sky-400 focus:outline-none transition-colors;
-  }
-
-  .ui-btn-primary {
-    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-slate-900 dark:bg-sky-400 px-4 text-sm font-semibold text-white dark:text-slate-950 active:bg-slate-700 dark:active:bg-sky-300 disabled:opacity-50 transition-colors;
-  }
-
-  .ui-btn-secondary {
-    @apply inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-4 text-sm font-semibold text-slate-900 dark:text-slate-100 active:bg-slate-100 dark:active:bg-slate-800 disabled:opacity-50 transition-colors;
-  }
-
-  /* 無外框文字按鈕（行前規劃與標題右側操作）：適度精簡高度，避免撐大標題上下間距 */
-  .ui-btn-text {
-    @apply inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-sky-700 dark:text-sky-400 active:bg-slate-100 dark:active:bg-slate-800 disabled:opacity-50 transition-colors;
-  }
-
-  .ui-btn-danger-text {
-    @apply inline-flex min-h-[36px] items-center justify-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-rose-700 dark:text-rose-400 active:bg-rose-50 dark:active:bg-rose-950/40 disabled:opacity-50 transition-colors;
-  }
-
-  .ui-sheet {
-    @apply w-full rounded-t-xl sm:rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 pt-4 shadow-xl overflow-y-auto;
-    max-height: calc(var(--vvh, 100dvh) - max(env(safe-area-inset-top), 12px) - 8px);
-    padding-bottom: calc(16px + env(safe-area-inset-bottom));
-  }
-
-  /* 視覺置中篩選膠囊（行前篩選用，選中與未選中維持相同 38px 高度） */
-  .ui-pill {
-    @apply inline-flex min-h-[38px] items-center justify-center gap-2 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-1.5 text-sm font-semibold text-slate-800 dark:text-slate-200 transition-colors;
-  }
-
-  .ui-pill-active {
-    @apply inline-flex min-h-[38px] items-center justify-center gap-2 rounded-full border-2 border-slate-900 dark:border-sky-400 bg-slate-900 dark:bg-sky-400 px-3.5 py-1.5 text-sm font-semibold text-white dark:text-slate-950 transition-colors;
-  }
-
-  /* iPhone 動態島 / 瀏海與底部手勢列安全區域 */
+  /* iPhone 動態島 / 瀏海與底部 Home Indicator 安全區域樣式 */
   .safe-top {
     padding-top: constant(safe-area-inset-top);
     padding-top: env(safe-area-inset-top);
@@ -132,30 +80,42 @@
   .lightbox-backdrop {
     @apply fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/90 p-4 backdrop-blur-sm;
     margin: 0 !important;
-    padding-top: calc(16px + env(safe-area-inset-top));
-    padding-bottom: calc(16px + env(safe-area-inset-bottom));
+    padding-top: calc(1rem + env(safe-area-inset-top));
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+
+  .modal-sheet {
+    @apply w-full rounded-t-3xl sm:rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-5 pt-5 shadow-2xl overflow-y-auto;
+    max-height: calc(var(--vvh, 100dvh) - max(env(safe-area-inset-top), 12px) - 8px);
+    padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
   }
 }
 
-/* 雪地操作模式：加大按鈕高度與邊框對比 */
-html.snow-mode .ui-btn-primary,
-html.snow-mode .ui-btn-secondary,
-html.snow-mode .ui-input,
-html.snow-mode .ui-pill,
-html.snow-mode .ui-pill-active {
-  min-height: 56px !important;
-  border-width: 2px !important;
+/* 雪地操作模式：大按鈕、超高對比（保留深色／亮色相容） */
+html.snow-mode {
+  font-size: 112%;
 }
 
-html.snow-mode .ui-card {
+html.snow-mode .btn-primary,
+html.snow-mode .btn-secondary,
+html.snow-mode .icon-btn,
+html.snow-mode .input-field {
+  min-height: 56px !important;
+  border-width: 2.5px !important;
+}
+
+html.snow-mode .editable-surface,
+html.snow-mode .readonly-surface {
   border-width: 2px !important;
   border-color: #0f172a !important;
 }
 
-html.dark.snow-mode .ui-card {
+html.dark.snow-mode .editable-surface,
+html.dark.snow-mode .readonly-surface {
   border-color: #38bdf8 !important;
 }
 
+/* 隱藏水平捲動條但保留手勢滑動 */
 .no-scrollbar::-webkit-scrollbar {
   display: none;
 }

@@ -81,6 +81,7 @@ export function downloadInsuranceCsv(data: AllSheetsData): void {
   const headers = [
     '人員ID',
     '姓名',
+    '綽號',
     '性別',
     '年紀',
     '手機',
@@ -97,6 +98,7 @@ export function downloadInsuranceCsv(data: AllSheetsData): void {
     return [
       m.人員ID,
       m.姓名,
+      m.綽號 || '',
       m.性別 || '',
       m.年紀 || '',
       m.手機 ? `\t${m.手機}` : '', // 前置 tab 提示 Excel 保留開頭 0

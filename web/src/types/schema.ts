@@ -37,6 +37,7 @@ export interface TripInfo {
   山區地點?: string; // 對應 CWA 台灣山區選單名稱
   山區緯度?: number;
   山區經度?: number;
+  總集合地圖連結?: string; // 選填：Google Maps 網址
 }
 
 export interface Vehicle {
@@ -49,6 +50,7 @@ export interface Vehicle {
   座位上限: number;
   油錢過路停車總計: number;
   備註: string;
+  集合地圖連結?: string; // 選填：Google Maps 網址
 }
 
 export type BloodType = '' | 'A' | 'B' | 'O' | 'AB' | '未知';
@@ -70,6 +72,7 @@ export interface Member {
   血型?: BloodType | string;
   性別?: string;
   年紀?: string;
+  綽號?: string;
 }
 
 export interface GroupGear {

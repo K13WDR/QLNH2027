@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { RefreshCw, X } from 'lucide-react';
+import { AlertTriangle, BellRing, Mountain, RefreshCw, Snowflake, Trash2, X } from 'lucide-react';
 import { BottomNav } from './components/layout/BottomNav';
 import { IdentityPickerModal } from './components/layout/IdentityPickerModal';
 import { PasscodeModal } from './components/layout/PasscodeModal';
@@ -61,6 +61,7 @@ function AppShell() {
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
+      // 儲存目前頁籤捲動位置，切換新頁籤時回到頂端
       scrollPositionsRef.current[current] = window.scrollY;
       tabHistoryRef.current.push(current);
       if (tabHistoryRef.current.length > 20) {
@@ -75,6 +76,7 @@ function AppShell() {
     [pushTabHistory],
   );
 
+  // 註冊安卓返回鍵：回到上一個頁籤並恢復原捲動位置
   useEffect(() => {
     setTabBackHandler(() => {
       const prevTab = tabHistoryRef.current.pop();
@@ -90,6 +92,7 @@ function AppShell() {
     return () => setTabBackHandler(null);
   }, [setTabBackHandler]);
 
+  // 進入或停留在留言板頁籤時自動將現有留言標記為已讀
   useEffect(() => {
     if (activeTab === 'board') {
       markBoardRead();
@@ -98,8 +101,9 @@ function AppShell() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[100dvh] flex-col items-center justify-center bg-slate-100 dark:bg-slate-950 px-4 text-slate-700 dark:text-slate-200">
-        <p className="text-base font-semibold">正在載入資料...</p>
+      <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-3 bg-slate-100 dark:bg-slate-950 text-slate-700 dark:text-slate-200">
+        <Mountain className="h-10 w-10 animate-pulse text-sky-700 dark:text-sky-400" />
+        <p className="text-base font-extrabold">正在載入離線資料庫...</p>
       </div>
     );
   }
@@ -109,8 +113,8 @@ function AppShell() {
       className="min-h-[100dvh] bg-slate-100 dark:bg-slate-950"
       style={{
         paddingBottom: keyboardOpen
-          ? '24px'
-          : 'calc(76px + env(safe-area-inset-bottom))',
+          ? '1.5rem'
+          : 'calc(5.75rem + env(safe-area-inset-bottom))',
       }}
     >
       <TopStatusBar
@@ -120,120 +124,125 @@ function AppShell() {
         onOpenPreTrip={() => setPreTripOpen(true)}
       />
 
-      {/* 雪地模式防休眠不支援提示 */}
+      {/* 雪地模式 Wake Lock 不支援提示 */}
       {snowMode && wakeLockUnsupported && (
-        <div className="mx-auto max-w-2xl px-4 pt-3">
-          <div className="rounded-xl border-2 border-amber-500 dark:border-amber-600 bg-amber-50 dark:bg-amber-950/60 p-3 text-xs font-normal leading-[1.4] text-amber-950 dark:text-amber-200">
-            雪地模式已開啟，但這支手機不支援自動防休眠，請於系統設定延長螢幕鎖定時間。
+        <div className="mx-auto max-w-2xl px-3 pt-2">
+          <div className="flex items-center gap-2 rounded-xl border-2 border-sky-500 bg-sky-50 dark:bg-sky-950/70 px-3 py-2 text-xs font-extrabold text-sky-950 dark:text-sky-200">
+            <Snowflake className="h-4 w-4 shrink-0 text-sky-700 dark:text-sky-400" />
+            <span>
+              雪地大按鈕高對比已啟用，但此裝置／瀏覽器不支援 Wake Lock 防休眠，請於手機設定延長螢幕自動鎖定時間。
+            </span>
           </div>
         </div>
       )}
 
-      {/* 同步失敗警示（直接顯示，絕不藏在 ⓘ 裡） */}
+      {/* 同步失敗佇列提示與重試區 */}
       {failedSyncOps.length > 0 && (
-        <div className="mx-auto max-w-2xl px-4 pt-3">
-          <div
-            role="alert"
-            className="rounded-xl border-2 border-rose-500 dark:border-rose-600 bg-rose-50 dark:bg-rose-950/70 p-4 space-y-3"
-          >
-            <div>
-              <div className="text-base font-bold leading-[1.25] text-rose-900 dark:text-rose-200">
-                有 {failedSyncOps.length} 筆尚未同步成功
+        <div className="mx-auto max-w-2xl px-3 pt-2.5">
+          <div className="rounded-2xl border-2 border-rose-400 dark:border-rose-600 bg-rose-50 dark:bg-rose-950/80 p-3.5 space-y-2.5 shadow-sm">
+            <div className="flex items-start gap-2 text-rose-900 dark:text-rose-200">
+              <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-rose-700 dark:text-rose-400" />
+              <div className="min-w-0 flex-1">
+                <div className="text-sm font-extrabold">
+                  有 {failedSyncOps.length} 筆異動同步失敗（已安全保留於本機）
+                </div>
+                <ul className="mt-1.5 space-y-1.5 text-xs font-semibold">
+                  {failedSyncOps.map((op) => (
+                    <li key={op.opId} className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="break-words">
+                        • {op.sheet}（{op.keyValue}）：{op.lastError}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => discardFailedOp(op.opId)}
+                        className="shrink-0 min-h-[44px] rounded-lg px-2.5 py-1 text-xs font-extrabold text-rose-800 dark:text-rose-300 underline"
+                      >
+                        略過此筆
+                      </button>
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <ul className="mt-2 space-y-1 text-sm font-normal leading-[1.5] text-rose-900 dark:text-rose-200">
-                {failedSyncOps.map((op) => (
-                  <li key={op.opId} className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="break-words">
-                      {op.sheet}（{op.keyValue}）：{op.lastError}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => discardFailedOp(op.opId)}
-                      className="ui-btn-danger-text -mr-2"
-                    >
-                      略過這筆
-                    </button>
-                  </li>
-                ))}
-              </ul>
             </div>
-
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-2.5">
               <button
                 type="button"
                 disabled={syncState === 'syncing'}
                 onClick={() => void syncNow()}
-                className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg bg-rose-700 px-4 text-sm font-semibold text-white active:bg-rose-800 disabled:opacity-50"
+                className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl bg-rose-700 px-4 py-2 text-sm font-extrabold text-white active:scale-95 disabled:opacity-60"
               >
-                <RefreshCw
-                  className={`h-4 w-4 ${syncState === 'syncing' ? 'animate-spin' : ''}`}
-                  aria-hidden="true"
-                />
-                <span>重試同步</span>
+                <RefreshCw className={`h-4 w-4 ${syncState === 'syncing' ? 'animate-spin' : ''}`} />
+                立即重試同步
               </button>
               <button
                 type="button"
                 onClick={discardAllFailedOps}
-                className="ui-btn-secondary"
+                className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border-2 border-rose-300 dark:border-rose-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-sm font-bold text-rose-800 dark:text-rose-200 active:scale-95"
               >
-                放棄全部並重新整理
+                <Trash2 className="h-4 w-4" />
+                放棄全部並刷新
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* 已被隊友刪除的衝突通知 */}
+      {/* 已被其他隊友刪除的衝突通知 */}
       {deletedConflictNotice && (
-        <div className="mx-auto max-w-2xl px-4 pt-3">
-          <div
-            role="alert"
-            className="flex items-start justify-between gap-2 rounded-xl border-2 border-amber-500 dark:border-amber-600 bg-amber-50 dark:bg-amber-950/60 p-4 text-sm font-normal leading-[1.55] text-amber-950 dark:text-amber-200"
-          >
-            <span>{deletedConflictNotice}</span>
+        <div className="mx-auto max-w-2xl px-3 pt-2.5">
+          <div className="flex items-start justify-between gap-2 rounded-2xl border-2 border-amber-500 dark:border-amber-600 bg-amber-50 dark:bg-amber-950/75 p-3.5 text-amber-950 dark:text-amber-200 shadow-sm">
+            <div className="flex items-start gap-2 text-sm font-bold leading-relaxed">
+              <AlertTriangle className="h-5 w-5 shrink-0 mt-0.5 text-amber-800 dark:text-amber-400" />
+              <span>{deletedConflictNotice}</span>
+            </div>
             <button
               type="button"
               onClick={dismissDeletedConflictNotice}
-              className="-my-2 -mr-2 flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-amber-900 dark:text-amber-200"
-              aria-label="關閉提示"
+              className="flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-xl text-amber-900 dark:text-amber-300"
+              aria-label="關閉刪除衝突提示"
             >
-              <X className="h-5 w-5" aria-hidden="true" />
+              <X className="h-5 w-5" />
             </button>
           </div>
         </div>
       )}
 
-      {/* 新留言橫幅 */}
+      {/* App 內新留言即時跳出橫幅（點擊直達留言板） */}
       {incomingBanner && activeTab !== 'board' && (
-        <div className="mx-auto max-w-2xl px-4 pt-3">
-          <div className="flex items-start justify-between gap-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 p-3">
+        <div className="mx-auto max-w-2xl px-3 pt-2.5">
+          <div className="flex items-start justify-between gap-2 rounded-2xl border-2 border-sky-500 dark:border-sky-500 bg-sky-50 dark:bg-sky-950/90 p-3 shadow-md">
             <button
               type="button"
               onClick={() => {
                 navigateToTab('board');
                 dismissIncomingBanner();
               }}
-              className="min-h-[48px] min-w-0 flex-1 text-left"
+              className="flex min-h-[48px] min-w-0 flex-1 items-start gap-2.5 text-left"
             >
-              <div className="text-sm font-semibold text-slate-900 dark:text-slate-50">
-                {incomingBanner.authorName}
-                {incomingBanner.count > 1 ? ` 等 ${incomingBanner.count} 則新留言` : ' 發了新留言'}
+              <BellRing className="h-5 w-5 shrink-0 mt-0.5 text-sky-700 dark:text-sky-400 animate-bounce" />
+              <div className="min-w-0">
+                <div className="text-sm font-extrabold text-sky-950 dark:text-sky-200">
+                  [{incomingBanner.category}] {incomingBanner.authorName}
+                  {incomingBanner.count > 1 ? ` 等 ${incomingBanner.count} 則新留言` : ' 發布新留言'}
+                </div>
+                <div className="mt-0.5 text-xs font-semibold text-slate-700 dark:text-slate-200 line-clamp-2">
+                  {incomingBanner.content}
+                </div>
               </div>
-              <div className="mt-[2px] ui-sub line-clamp-2">{incomingBanner.content}</div>
             </button>
             <button
               type="button"
               onClick={dismissIncomingBanner}
-              className="-mr-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-slate-600 dark:text-slate-400"
-              aria-label="關閉新留言通知"
+              className="flex min-h-[48px] min-w-[48px] shrink-0 items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-sky-100 dark:hover:bg-sky-900"
+              aria-label="關閉新留言提醒"
             >
-              <X className="h-5 w-5" aria-hidden="true" />
+              <X className="h-5 w-5" />
             </button>
           </div>
         </div>
       )}
 
-      <main className="mx-auto max-w-2xl px-4 py-4">
+      <main className="mx-auto max-w-2xl px-3 py-4">
         {activeTab === 'trip' && <TripTab />}
         {activeTab === 'personal' && <PersonalGearTab />}
         {activeTab === 'group' && <GroupGearTab />}
@@ -251,14 +260,17 @@ function AppShell() {
         />
       )}
 
+      {/* 首次通關密語或手動開啟設定 */}
       <PasscodeModal
         isOpen={settingsOpen || needsPasscode}
         forceRequired={needsPasscode && !settingsOpen}
         onClose={() => setSettingsOpen(false)}
       />
 
+      {/* 首次登入或點擊上方姓名時選擇隊員身分（本機記住） */}
       <IdentityPickerModal />
 
+      {/* Stage D 頂部入口功能彈窗（皆使用 ModalPortal 支援安卓返回鍵與離線開啟） */}
       <EmergencyDrawer isOpen={emergencyOpen} onClose={() => setEmergencyOpen(false)} />
       <TripWeatherModal isOpen={weatherOpen} onClose={() => setWeatherOpen(false)} />
       <PreTripCheckModal
@@ -267,15 +279,16 @@ function AppShell() {
         onNavigateTab={navigateToTab}
       />
 
+      {/* 輕量浮動 Toast 提示（避開底部導覽列與 iPhone Home Indicator） */}
       {toastMessage && (
         <div
           role="status"
           style={{
             bottom: keyboardOpen
-              ? '16px'
-              : 'calc(72px + env(safe-area-inset-bottom))',
+              ? '1rem'
+              : 'calc(5rem + env(safe-area-inset-bottom))',
           }}
-          className="fixed left-1/2 z-40 max-w-[92vw] -translate-x-1/2 rounded-full bg-slate-900 dark:bg-sky-400 px-4 py-2.5 text-center text-sm font-semibold text-white dark:text-slate-950 shadow-lg"
+          className="fixed left-1/2 z-40 max-w-[92vw] -translate-x-1/2 rounded-full bg-slate-900/95 dark:bg-sky-400 px-4 py-2.5 text-center text-sm font-extrabold text-white dark:text-slate-950 shadow-lg"
         >
           {toastMessage}
         </div>

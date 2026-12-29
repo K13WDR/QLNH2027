@@ -1,5 +1,7 @@
 import {
   ClipboardCheck,
+  Cloud,
+  CloudOff,
   CloudSun,
   Moon,
   RefreshCw,
@@ -8,6 +10,8 @@ import {
   Snowflake,
   Sun,
   UserCircle2,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 import { getCarPalette } from '../../constants/colors';
 import { useApp } from '../../context/AppContext';
@@ -48,182 +52,169 @@ export function TopStatusBar({
     ? new Date(lastSyncedAt).toLocaleTimeString('zh-TW', {
         hour: '2-digit',
         minute: '2-digit',
-        hour12: false,
       })
     : null;
 
   const me = data.人員.find((m) => m.人員ID === myMemberId);
   const myCar = data.車輛.find((v) => v.車輛ID === me?.搭乘車輛ID);
   const myPalette = getCarPalette(myCar?.色系標籤);
-  const endsWithParen = /[）)]$/.test(me?.姓名 || '');
-
-  // 用隊員看得懂的實際狀態取代系統術語
-  const statusText = syncError
-    ? syncError
-    : !isOnline
-      ? pendingCount > 0
-        ? `離線中，${pendingCount} 筆尚未同步`
-        : '離線中，變更會先存在手機'
-      : isMockMode
-        ? pendingCount > 0
-          ? `展示模式，${pendingCount} 筆尚未同步`
-          : '展示模式'
-        : pendingCount > 0
-          ? `${pendingCount} 筆尚未同步`
-          : formattedTime
-            ? `已同步 ${formattedTime}`
-            : '已連線';
 
   return (
-    <header className="sticky top-0 z-30 safe-top border-b border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md">
-      <div className="mx-auto max-w-2xl px-4 py-2 space-y-2">
-        {/* 第一排：身分選擇 + 同步／深色／設定 */}
+    <header className="sticky top-0 z-30 safe-top border-b border-slate-300/90 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md shadow-sm">
+      <div className="mx-auto max-w-2xl px-3 pt-2 pb-2 space-y-1.5">
+        {/* 第一排：登入身分膠囊 + 右側主要按鈕（支援 130% 放大換行不擠壓，皆達 ≥ 48px 觸控） */}
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={openIdentityPicker}
-            className={`inline-flex min-h-[48px] max-w-full items-center gap-2 rounded-full border text-sm font-semibold leading-[1.4] transition-colors active:opacity-80 ${
-              endsWithParen ? 'pl-3 pr-2.5' : 'px-3'
-            } ${
-              me
-                ? `${myPalette.badgeBg} ${myPalette.badgeText} ${myPalette.badgeBorder}`
-                : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100'
-            }`}
-            aria-label="切換登入隊員身分"
-          >
-            {me ? (
-              <>
-                <span
-                  aria-hidden="true"
-                  className="h-2 w-2 rounded-full shrink-0"
-                  style={{ backgroundColor: myPalette.swatchHex }}
-                />
-                <span className="truncate max-w-[140px] sm:max-w-[200px]">{me.姓名}</span>
-              </>
-            ) : (
-              <>
-                <UserCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>選擇身分</span>
-              </>
-            )}
-          </button>
+          <div className="flex min-w-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={openIdentityPicker}
+              className={`flex min-h-[48px] min-w-0 items-center gap-1.5 rounded-full border-2 px-3 py-1.5 text-sm font-extrabold transition-transform active:scale-95 ${
+                me
+                  ? `${myPalette.badgeBg} ${myPalette.badgeText} ${myPalette.badgeBorder}`
+                  : 'border-amber-600 bg-amber-100 text-amber-950 dark:bg-amber-900/60 dark:text-amber-100'
+              }`}
+              title="點擊切換登入隊員身分"
+            >
+              {me ? (
+                <>
+                  <span
+                    className="h-2.5 w-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: myPalette.swatchHex }}
+                  />
+                  <span className="truncate max-w-[120px] sm:max-w-[180px]">{me.姓名}</span>
+                </>
+              ) : (
+                <>
+                  <UserCircle2 className="h-4 w-4 shrink-0" />
+                  <span>選擇身分</span>
+                </>
+              )}
+            </button>
 
-          <div className="flex shrink-0 items-center gap-2">
+            {pendingCount > 0 && (
+              <span className="shrink-0 rounded-full bg-amber-700 dark:bg-amber-400 px-2.5 py-1 text-xs font-extrabold text-white dark:text-slate-950 shadow-sm">
+                待同步 {pendingCount}
+              </span>
+            )}
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => void syncNow()}
               disabled={syncState === 'syncing'}
-              className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors disabled:opacity-50 ${
+              className={`inline-flex min-h-[48px] items-center gap-1.5 rounded-xl px-3.5 py-2 text-sm font-extrabold transition-all active:scale-95 ${
                 pendingCount > 0
-                  ? 'border-2 border-amber-600 dark:border-amber-400 bg-amber-50 dark:bg-amber-950/60 text-amber-950 dark:text-amber-200'
-                  : 'bg-slate-900 dark:bg-sky-400 text-white dark:text-slate-950 active:bg-slate-700'
-              }`}
+                  ? 'bg-amber-700 text-white dark:bg-amber-400 dark:text-slate-950 shadow-sm hover:bg-amber-800'
+                  : 'bg-slate-900 text-white dark:bg-sky-400 dark:text-slate-950 hover:bg-slate-800'
+              } disabled:opacity-60`}
               aria-label="立即同步"
             >
-              <RefreshCw
-                className={`h-4 w-4 ${syncState === 'syncing' ? 'animate-spin' : ''}`}
-                aria-hidden="true"
-              />
-              <span>
-                {syncState === 'syncing'
-                  ? '同步中'
-                  : pendingCount > 0
-                    ? `同步 (${pendingCount})`
-                    : '同步'}
-              </span>
+              <RefreshCw className={`h-4 w-4 ${syncState === 'syncing' ? 'animate-spin' : ''}`} />
+              <span>{syncState === 'syncing' ? '同步中' : '同步'}</span>
             </button>
 
             <button
               type="button"
               onClick={toggleTheme}
-              className="flex h-12 w-12 items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
-              aria-label={theme === 'dark' ? '切換為淺色模式' : '切換為深色模式'}
+              className="flex h-12 w-12 items-center justify-center rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-amber-300 active:scale-95"
+              aria-label="切換深色／高對比模式"
             >
-              {theme === 'dark' ? (
-                <Sun className="h-5 w-5" aria-hidden="true" />
-              ) : (
-                <Moon className="h-5 w-5" aria-hidden="true" />
-              )}
+              {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
             </button>
 
             <button
               type="button"
               onClick={onOpenSettings}
-              className="flex h-12 w-12 items-center justify-center rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 active:bg-slate-100 dark:active:bg-slate-800"
-              aria-label="連線與隱私設定"
+              className="flex h-12 w-12 items-center justify-center rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200 active:scale-95"
+              aria-label="後端與通關密語設定"
             >
-              <Settings className="h-5 w-5" aria-hidden="true" />
+              <Settings className="h-5 w-5" />
             </button>
           </div>
         </div>
 
-        {/* 第二排：實際同步狀態 + 快捷工具（緊急／天氣／檢核／雪地模式） */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-normal leading-[1.4]">
+        {/* 第二排：精簡連線與同步狀態條（字體 ≥ 12px，對比 ≥ 4.5:1） */}
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
+          <div className="flex items-center gap-2 min-w-0">
             <span
-              aria-hidden="true"
-              className={`h-2 w-2 rounded-full shrink-0 ${
-                syncError
-                  ? 'bg-rose-600 dark:bg-rose-400'
-                  : !isOnline
-                    ? 'bg-amber-600 dark:bg-amber-400'
-                    : pendingCount > 0
-                      ? 'bg-amber-600 dark:bg-amber-400'
-                      : 'bg-emerald-600 dark:bg-emerald-400'
+              className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                isOnline
+                  ? 'bg-emerald-100 text-emerald-950 dark:bg-emerald-950/90 dark:text-emerald-200'
+                  : 'bg-amber-100 text-amber-950 dark:bg-amber-950/90 dark:text-amber-200'
               }`}
-            />
-            <span
-              className={
-                syncError
-                  ? 'font-semibold text-rose-700 dark:text-rose-400'
-                  : 'text-slate-600 dark:text-slate-400'
-              }
             >
-              {statusText}
+              {isOnline ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+              {isOnline ? '線上' : '離線'}
+            </span>
+
+            <span className="inline-flex items-center gap-1 font-bold truncate">
+              {isMockMode ? (
+                <>
+                  <CloudOff className="h-3.5 w-3.5 text-sky-700 dark:text-sky-400 shrink-0" />
+                  展示模式
+                </>
+              ) : (
+                <>
+                  <Cloud className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
+                  試算表同步
+                </>
+              )}
             </span>
           </div>
+
+          <span className="font-semibold">
+            {syncError ? (
+              <span className="font-bold text-rose-700 dark:text-rose-300">{syncError}</span>
+            ) : formattedTime ? (
+              `上次同步 ${formattedTime}`
+            ) : (
+              '離線優先就緒'
+            )}
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        {/* 第三排：頂部快捷工具列（緊急 / 行程天氣 / 出發檢核 / 雪地模式 — 不佔用第 8 個底部頁籤） */}
+        <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
           <button
             type="button"
             onClick={onOpenEmergency}
-            className="inline-flex min-h-[48px] flex-1 min-w-[68px] items-center justify-center gap-1 rounded-lg bg-rose-700 dark:bg-rose-500 px-2 text-sm font-semibold text-white dark:text-slate-950 active:bg-rose-800 transition-colors"
+            className="inline-flex min-h-[44px] flex-1 min-w-[72px] items-center justify-center gap-1 rounded-xl bg-rose-700 px-2.5 py-1.5 text-xs font-black text-white shadow-sm active:scale-95"
           >
-            <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <ShieldAlert className="h-4 w-4 shrink-0" />
             <span>緊急</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenWeather}
-            className="inline-flex min-h-[48px] flex-1 min-w-[68px] items-center justify-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-sm font-semibold text-slate-900 dark:text-slate-100 active:bg-slate-100 dark:active:bg-slate-800 transition-colors"
+            className="inline-flex min-h-[44px] flex-1 min-w-[82px] items-center justify-center gap-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5 text-xs font-extrabold text-slate-900 dark:text-slate-100 active:scale-95"
           >
-            <CloudSun className="h-4 w-4 shrink-0 text-slate-600 dark:text-slate-300" aria-hidden="true" />
-            <span>天氣</span>
+            <CloudSun className="h-4 w-4 shrink-0 text-sky-700 dark:text-sky-400" />
+            <span>行程天氣</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenPreTrip}
-            className="inline-flex min-h-[48px] flex-1 min-w-[68px] items-center justify-center gap-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 text-sm font-semibold text-slate-900 dark:text-slate-100 active:bg-slate-100 dark:active:bg-slate-800 transition-colors"
+            className="inline-flex min-h-[44px] flex-1 min-w-[82px] items-center justify-center gap-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5 text-xs font-extrabold text-slate-900 dark:text-slate-100 active:scale-95"
           >
-            <ClipboardCheck className="h-4 w-4 shrink-0 text-slate-600 dark:text-slate-300" aria-hidden="true" />
-            <span>檢核</span>
+            <ClipboardCheck className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
+            <span>出發檢核</span>
           </button>
 
           <button
             type="button"
             onClick={() => void toggleSnowMode()}
             aria-pressed={snowMode}
-            className={`inline-flex min-h-[48px] flex-1 min-w-[68px] items-center justify-center gap-1 rounded-lg px-2 text-sm font-semibold transition-colors ${
+            className={`inline-flex min-h-[44px] flex-1 min-w-[82px] items-center justify-center gap-1 rounded-xl border-2 px-2.5 py-1.5 text-xs font-extrabold transition-all active:scale-95 ${
               snowMode
-                ? 'border-2 border-slate-900 dark:border-sky-400 bg-slate-900 dark:bg-sky-400 text-white dark:text-slate-950'
-                : 'border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 active:bg-slate-100 dark:active:bg-slate-800'
+                ? 'border-sky-700 bg-sky-700 text-white dark:border-sky-300 dark:bg-sky-400 dark:text-slate-950 shadow-sm'
+                : 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-900 dark:text-slate-100'
             }`}
           >
-            <Snowflake className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span>{snowMode && wakeLockActive ? '常亮' : '雪地'}</span>
+            <Snowflake className="h-4 w-4 shrink-0" />
+            <span>{snowMode ? (wakeLockActive ? '雪地常亮' : '雪地模式') : '雪地模式'}</span>
           </button>
         </div>
       </div>

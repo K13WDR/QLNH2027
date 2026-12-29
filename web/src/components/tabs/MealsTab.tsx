@@ -1,16 +1,36 @@
 import React, { useMemo, useState } from 'react';
-import { Check, X } from 'lucide-react';
+import {
+  BedDouble,
+  Car,
+  Check,
+  Copy,
+  Edit3,
+  Plus,
+  Scale,
+  ShoppingBasket,
+  Trash2,
+  Utensils,
+  UtensilsCrossed,
+  X,
+} from 'lucide-react';
 import { getCarPalette } from '../../constants/colors';
 import { useApp } from '../../context/AppContext';
 import type { MealMode, MealPlanItem, Member, MemberOrderItem } from '../../types/schema';
 import { generateUniqueId } from '../../utils/id';
-import { buildShortNameMap } from '../../utils/memberName';
+import { MemberBadge } from '../layout/MemberBadge';
 import { ModalPortal } from '../common/ModalPortal';
 
 const DAY_OPTIONS = ['D0', 'D1', 'D2', 'D3', 'D4', 'D5'];
 const MEAL_SLOTS = ['早餐', '午餐/行動糧', '晚餐', '宵夜/熱飲', '慶功宴'];
 const MEAL_MODES: MealMode[] = ['團體自煮', '山莊訂餐', '個人自理', '外食餐廳'];
 const DIET_OPTIONS = ['葷食', '不吃牛', '不吃豬', '蛋奶素', '全素', '鍋邊素'];
+
+const MODE_STYLE: Record<string, string> = {
+  團體自煮: 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/60 dark:text-emerald-200',
+  山莊訂餐: 'bg-amber-100 text-amber-900 dark:bg-amber-900/60 dark:text-amber-200',
+  個人自理: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  外食餐廳: 'bg-sky-100 text-sky-900 dark:bg-sky-900/60 dark:text-sky-200',
+};
 
 export function MealsTab() {
   const { data, myMemberId, mutateRecord, showToast } = useApp();
@@ -19,12 +39,10 @@ export function MealsTab() {
   const mealPlans = data.餐食規劃;
   const memberOrders = data.訂餐租借;
 
-  const shortNameMap = useMemo(() => buildShortNameMap(members), [members]);
-  const shortName = (id?: string) => (id ? shortNameMap.get(id) || id : '未指派');
-
   const [subView, setSubView] = useState<'orders' | 'plans'>('orders');
   const [dayFilter, setDayFilter] = useState<string>('ALL');
 
+  // 個人訂餐／租睡袋詳細編輯彈窗
   const [editingOrderMember, setEditingOrderMember] = useState<Member | null>(null);
   const [orderDirty, setOrderDirty] = useState(false);
   const [orderDraft, setOrderDraft] = useState<Omit<MemberOrderItem, '人員ID'>>({
@@ -39,7 +57,7 @@ export function MealsTab() {
     租睡袋付款人ID: '',
   });
 
-  // 統一套用訂餐／租睡袋單價與付款人彈窗
+  // 批次統一設定訂餐與租睡袋價錢與付款人
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [batchDraft, setBatchDraft] = useState<{
     mealPrice: number | '';
@@ -53,6 +71,7 @@ export function MealsTab() {
     bagPayerId: '',
   });
 
+  // 各餐規劃新增／編輯彈窗
   const [mealModalOpen, setMealModalOpen] = useState(false);
   const [mealDirty, setMealDirty] = useState(false);
   const [editingMealId, setEditingMealId] = useState<string | null>(null);
@@ -69,12 +88,16 @@ export function MealsTab() {
     備註: '',
   });
 
+  // 建立 人員ID -> MemberOrderItem 查詢表
   const orderMap = useMemo(() => {
     const map = new Map<string, MemberOrderItem>();
-    for (const row of memberOrders) map.set(row.人員ID, row);
+    for (const row of memberOrders) {
+      map.set(row.人員ID, row);
+    }
     return map;
   }, [memberOrders]);
 
+  // 排列隊員：目前登入的「我」置頂，方便單手優先勾選自己的訂餐與睡袋
   const sortedMembers = useMemo(() => {
     return [...members].sort((a, b) => {
       if (a.人員ID === myMemberId) return -1;
@@ -83,6 +106,7 @@ export function MealsTab() {
     });
   }, [members, myMemberId]);
 
+  // 訂餐與租睡袋統計（自動計算唯讀）
   const orderSummary = useMemo(() => {
     let mealOrderCount = 0;
     let bagRentalCount = 0;
@@ -112,13 +136,16 @@ export function MealsTab() {
     };
   }, [members, orderMap]);
 
+  // 各餐規劃統計與排序
   const availableDays = useMemo(() => {
     const set = new Set<string>();
-    for (const mp of mealPlans) if (mp.天數) set.add(mp.天數);
+    for (const mp of mealPlans) {
+      if (mp.天數) set.add(mp.天數);
+    }
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [mealPlans]);
 
-  const mealsByDay = useMemo(() => {
+  const filteredMeals = useMemo(() => {
     const slotOrder: Record<string, number> = {
       早餐: 1,
       '午餐/行動糧': 2,
@@ -128,17 +155,11 @@ export function MealsTab() {
     };
     const list =
       dayFilter === 'ALL' ? mealPlans : mealPlans.filter((m) => m.天數 === dayFilter);
-    const sorted = [...list].sort((a, b) => {
+    return [...list].sort((a, b) => {
       const dayCmp = String(a.天數 || '').localeCompare(String(b.天數 || ''));
       if (dayCmp !== 0) return dayCmp;
       return (slotOrder[a.餐別] ?? 9) - (slotOrder[b.餐別] ?? 9);
     });
-    const groups = new Map<string, MealPlanItem[]>();
-    for (const item of sorted) {
-      const key = item.天數 || '未分天數';
-      groups.set(key, [...(groups.get(key) || []), item]);
-    }
-    return Array.from(groups.entries());
   }, [mealPlans, dayFilter]);
 
   const mealStats = useMemo(() => {
@@ -161,6 +182,7 @@ export function MealsTab() {
     };
   }, [mealPlans]);
 
+  // --- 訂餐／租睡袋一鍵切換（欄位級 patch，不覆蓋他欄） ---
   function toggleOrderField(memberId: string, field: '是否訂餐' | '是否租睡袋') {
     const existing = orderMap.get(memberId);
     const nextVal = !Boolean(existing?.[field]);
@@ -214,7 +236,7 @@ export function MealsTab() {
     });
     setOrderDirty(false);
     setEditingOrderMember(null);
-    showToast(`已更新 ${shortName(editingOrderMember.人員ID)} 的訂餐與睡袋費用`);
+    showToast(`已更新「${editingOrderMember.姓名}」的訂餐與睡袋費用（已自動計入分帳）`);
   }
 
   function openBatchPriceModal() {
@@ -232,8 +254,10 @@ export function MealsTab() {
 
   function applyBatchPrices(e: React.FormEvent) {
     e.preventDefault();
-    const mealAmt = batchDraft.mealPrice === '' ? null : Math.max(0, Math.round(Number(batchDraft.mealPrice) || 0));
-    const bagAmt = batchDraft.bagPrice === '' ? null : Math.max(0, Math.round(Number(batchDraft.bagPrice) || 0));
+    const mealAmt =
+      batchDraft.mealPrice === '' ? null : Math.max(0, Math.round(Number(batchDraft.mealPrice) || 0));
+    const bagAmt =
+      batchDraft.bagPrice === '' ? null : Math.max(0, Math.round(Number(batchDraft.bagPrice) || 0));
     let updated = 0;
 
     for (const m of members) {
@@ -261,38 +285,40 @@ export function MealsTab() {
   async function copyHutOrderSummary() {
     const trip = data.行程資訊[0];
     const lines: string[] = [];
-    lines.push(`【${trip?.行程名稱 || '冬季登山'}・山莊訂餐與租睡袋統計】`);
+    lines.push(`🍱 【${trip?.行程名稱 || '冬季登山'}・山莊訂餐＆租睡袋統計】`);
     if (trip?.出發日期) {
-      lines.push(`日期：${trip.出發日期} ~ ${trip.結束日期 || ''}`);
+      lines.push(`📅 日期：${trip.出發日期} ~ ${trip.結束日期 || ''}`);
     }
     lines.push(
-      `訂餐人數：${orderSummary.mealOrderCount} / ${orderSummary.totalMembers} 人${
+      `• 訂餐人數：${orderSummary.mealOrderCount} / ${orderSummary.totalMembers} 人${
         orderSummary.dietBreakdown.length > 0
           ? `（${orderSummary.dietBreakdown.map(([d, c]) => `${d} ${c}`).join('、')}）`
           : ''
       }`,
     );
-    lines.push(`租睡袋人數：${orderSummary.bagRentalCount} / ${orderSummary.totalMembers} 人`);
+    lines.push(`• 租睡袋人數：${orderSummary.bagRentalCount} / ${orderSummary.totalMembers} 人`);
     lines.push('');
+    lines.push('📋 【各隊員明細】');
     for (const m of members) {
       const ord = orderMap.get(m.人員ID);
       const mealPart = ord?.是否訂餐
-        ? `訂餐（${ord.飲食習慣 || '葷食'}${ord.訂餐餐別備註 ? `・${ord.訂餐餐別備註}` : ''}）`
-        : '自理';
+        ? `訂餐(${ord.飲食習慣 || '葷食'}${ord.訂餐餐別備註 ? `·${ord.訂餐餐別備註}` : ''})`
+        : '餐食自理';
       const bagPart = ord?.是否租睡袋
-        ? `租睡袋${ord.租借晚數與備註 ? `（${ord.租借晚數與備註}）` : ''}`
+        ? `租睡袋${ord.租借晚數與備註 ? `(${ord.租借晚數與備註})` : ''}`
         : '自備睡袋';
-      lines.push(`- ${m.姓名}：${mealPart} / ${bagPart}`);
+      lines.push(`• ${m.姓名}：${mealPart} ｜ ${bagPart}`);
     }
 
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
-      showToast('已複製統計清單');
+      showToast('已複製訂餐＆租睡袋統計清單，可直接貼給協作或群組！');
     } catch {
       showToast('瀏覽器不支援自動複製');
     }
   }
 
+  // --- 各餐規劃 CRUD ---
   function openNewMeal() {
     setMealDirty(false);
     setEditingMealId(null);
@@ -348,317 +374,484 @@ export function MealsTab() {
   function deleteMeal(item: MealPlanItem) {
     if (!window.confirm(`確定要刪除「${item.天數} ${item.餐別}：${item.餐點內容}」嗎？`)) return;
     mutateRecord('餐食規劃', 'delete', item.餐食ID);
-    setMealDirty(false);
-    setMealModalOpen(false);
     showToast('已刪除該餐規劃');
   }
 
   return (
-    <div className="space-y-5">
-      {/* 子視圖切換 */}
-      <div className="grid grid-cols-2 gap-2">
-        {(
-          [
-            { key: 'orders', label: '訂餐與租睡袋' },
-            { key: 'plans', label: `各餐與食材 (${mealPlans.length})` },
-          ] as const
-        ).map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            onClick={() => setSubView(tab.key)}
-            className={`min-h-[48px] rounded-lg text-sm font-semibold transition-colors ${
-              subView === tab.key
-                ? 'border-2 border-slate-900 bg-slate-900 text-white dark:border-sky-400 dark:bg-sky-400 dark:text-slate-950'
-                : 'border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200'
-            }`}
-          >
-            {tab.label}
-          </button>
-        ))}
+    <div className="space-y-4">
+      {/* 頂部子視圖切換 */}
+      <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-200/80 dark:bg-slate-800/80 p-1">
+        <button
+          type="button"
+          onClick={() => setSubView('orders')}
+          className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-extrabold transition-all ${
+            subView === 'orders'
+              ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-sky-300 shadow-sm'
+              : 'text-slate-600 dark:text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          <BedDouble className="h-4 w-4" />
+          訂餐與租睡袋
+        </button>
+        <button
+          type="button"
+          onClick={() => setSubView('plans')}
+          className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-extrabold transition-all ${
+            subView === 'plans'
+              ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-sky-300 shadow-sm'
+              : 'text-slate-600 dark:text-slate-600 dark:text-slate-300'
+          }`}
+        >
+          <Utensils className="h-4 w-4" />
+          各餐規劃與食材 ({mealPlans.length})
+        </button>
       </div>
 
       {subView === 'orders' ? (
+        /* 視圖 1：訂餐與租睡袋統計表 */
         <div className="space-y-4">
-          {/* 統計總覽 */}
-          <section className="flex flex-wrap items-end justify-between gap-3 px-1">
-            <div className="min-w-0">
-              <div className="ui-sub">山莊訂餐人數</div>
-              <div className="mt-[2px] ui-kpi">
-                {orderSummary.mealOrderCount} / {orderSummary.totalMembers} 人
+          {/* 自動計算唯讀總表 */}
+          <section className="readonly-surface p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                山莊訂餐＆租睡袋統計（計入分帳）
               </div>
-              <div className="mt-[2px] ui-sub tabular-nums">
-                租睡袋 {orderSummary.bagRentalCount} 人
-                {orderSummary.totalOrderFee > 0
-                  ? ` · 費用 $${orderSummary.totalOrderFee.toLocaleString()}（已計入分帳）`
-                  : ''}
-                {orderSummary.dietBreakdown.length > 0
-                  ? ` · ${orderSummary.dietBreakdown.map(([d, c]) => `${d} ${c}`).join('、')}`
-                  : ''}
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={openBatchPriceModal}
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border-2 border-sky-600 dark:border-sky-400 bg-sky-50 dark:bg-sky-950/60 px-2.5 py-1.5 text-xs font-extrabold text-sky-900 dark:text-sky-200 active:scale-95"
+                >
+                  統一設價錢
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void copyHutOrderSummary()}
+                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-slate-900 dark:bg-sky-500 px-3 py-1.5 text-xs font-extrabold text-white dark:text-slate-950 active:scale-95"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  複製協作清單
+                </button>
               </div>
             </div>
-            <div className="flex items-center gap-2 -mr-2">
-              <button type="button" onClick={openBatchPriceModal} className="ui-btn-text">
-                統一設價錢
-              </button>
-              <button
-                type="button"
-                onClick={() => void copyHutOrderSummary()}
-                className="ui-btn-text"
-              >
-                複製給協作
-              </button>
+
+            {orderSummary.totalOrderFee > 0 && (
+              <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-300 dark:border-emerald-700 px-3 py-2 text-xs font-extrabold text-emerald-900 dark:text-emerald-200">
+                💰 訂餐與租睡袋費用總計：${orderSummary.totalOrderFee.toLocaleString()}（已自動計入分帳）
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div className="rounded-xl bg-white dark:bg-slate-900 p-3 border border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-amber-700 dark:text-amber-300">
+                  <Utensils className="h-4 w-4" />
+                  總訂餐人數
+                </div>
+                <div className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
+                  {orderSummary.mealOrderCount}
+                  <span className="text-sm font-bold text-slate-600 dark:text-slate-300">
+                    {' '}
+                    / {orderSummary.totalMembers} 人
+                  </span>
+                </div>
+                {orderSummary.dietBreakdown.length > 0 && (
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {orderSummary.dietBreakdown.map(([diet, cnt]) => (
+                      <span
+                        key={diet}
+                        className="rounded-full bg-amber-100 dark:bg-amber-900/50 px-2 py-0.5 text-xs font-extrabold text-amber-900 dark:text-amber-200"
+                      >
+                        {diet} {cnt}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="rounded-xl bg-white dark:bg-slate-900 p-3 border border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-1.5 text-xs font-bold text-indigo-700 dark:text-indigo-300">
+                  <BedDouble className="h-4 w-4" />
+                  總租睡袋人數
+                </div>
+                <div className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
+                  {orderSummary.bagRentalCount}
+                  <span className="text-sm font-bold text-slate-600 dark:text-slate-300">
+                    {' '}
+                    / {orderSummary.totalMembers} 人
+                  </span>
+                </div>
+                <div className="mt-1.5 text-xs font-semibold text-slate-500 dark:text-slate-600 dark:text-slate-300">
+                  自備睡袋：{orderSummary.totalMembers - orderSummary.bagRentalCount} 人
+                </div>
+              </div>
             </div>
           </section>
 
-          {/* 隊員訂餐與租睡袋清單 */}
-          <section className="ui-card ui-divider">
+          {/* 各隊員一鍵勾選與備註卡片 */}
+          <div className="space-y-2.5">
             {sortedMembers.map((m) => {
               const ord = orderMap.get(m.人員ID);
               const wantMeal = Boolean(ord?.是否訂餐);
               const wantBag = Boolean(ord?.是否租睡袋);
-              const car = vehicles.find((v) => v.車輛ID === m.搭乘車輛ID);
-              const palette = getCarPalette(car?.色系標籤);
-              const mealFeeText =
-                wantMeal && Number(ord?.訂餐金額) > 0
-                  ? `訂餐 $${Number(ord?.訂餐金額).toLocaleString()}${
-                      ord?.訂餐付款人ID ? `（${shortName(ord.訂餐付款人ID)}付）` : '（未選付款人）'
-                    }`
-                  : '';
-              const bagFeeText =
-                wantBag && Number(ord?.租睡袋金額) > 0
-                  ? `睡袋 $${Number(ord?.租睡袋金額).toLocaleString()}${
-                      ord?.租睡袋付款人ID ? `（${shortName(ord.租睡袋付款人ID)}付）` : '（未選付款人）'
-                    }`
-                  : '';
+              const isMe = m.人員ID === myMemberId;
 
               return (
-                <div key={m.人員ID} className="p-4 space-y-2.5">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 ui-item">
-                        <span
-                          aria-hidden="true"
-                          className="h-2 w-2 rounded-full shrink-0"
-                          style={{ backgroundColor: palette.swatchHex }}
-                        />
-                        <span>{shortName(m.人員ID)}</span>
-                        {m.人員ID === myMemberId && <span className="ui-sub">（我）</span>}
-                      </div>
-                      <div className="mt-[2px] ui-sub tabular-nums">
-                        {[
-                          ord?.飲食習慣 || '葷食',
-                          mealFeeText,
-                          bagFeeText,
-                          ord?.訂餐餐別備註,
-                          ord?.租借晚數與備註,
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')}
-                      </div>
+                <article
+                  key={m.人員ID}
+                  className={`rounded-2xl border-2 p-3.5 space-y-3 shadow-sm ${
+                    isMe
+                      ? 'border-sky-400 dark:border-sky-500 bg-sky-50/40 dark:bg-sky-950/20'
+                      : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <MemberBadge
+                        memberId={m.人員ID}
+                        members={members}
+                        vehicles={vehicles}
+                        showCarName
+                        size="md"
+                      />
+                      {isMe && (
+                        <span className="rounded-full bg-sky-600 dark:bg-sky-400 px-2 py-0.5 text-xs font-black text-white dark:text-slate-950">
+                          我
+                        </span>
+                      )}
+                      {ord?.飲食習慣 && (
+                        <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-bold text-slate-700 dark:text-slate-200">
+                          {ord.飲食習慣}
+                        </span>
+                      )}
                     </div>
+
                     <button
                       type="button"
                       onClick={() => openEditOrder(m)}
-                      className="ui-btn-text -mr-2 -mt-1 shrink-0"
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs font-extrabold text-slate-700 dark:text-slate-200 active:scale-95"
                     >
-                      費用／備註
+                      <Edit3 className="h-3.5 w-3.5" />
+                      費用／詳填
                     </button>
                   </div>
 
-                  <div className="grid grid-cols-2 gap-2">
+                  {/* 費用與付款人標籤 */}
+                  {((wantMeal && Number(ord?.訂餐金額) > 0) ||
+                    (wantBag && Number(ord?.租睡袋金額) > 0)) && (
+                    <div className="flex flex-wrap gap-1.5 text-xs font-extrabold">
+                      {wantMeal && Number(ord?.訂餐金額) > 0 && (
+                        <span className="rounded-full bg-amber-100 dark:bg-amber-900/60 px-2.5 py-0.5 text-amber-950 dark:text-amber-200">
+                          訂餐 ${Number(ord?.訂餐金額).toLocaleString()}
+                          {ord?.訂餐付款人ID
+                            ? `（${members.find((x) => x.人員ID === ord.訂餐付款人ID)?.姓名 || ord.訂餐付款人ID}付）`
+                            : '（未指定付款人）'}
+                        </span>
+                      )}
+                      {wantBag && Number(ord?.租睡袋金額) > 0 && (
+                        <span className="rounded-full bg-indigo-100 dark:bg-indigo-900/60 px-2.5 py-0.5 text-indigo-950 dark:text-indigo-200">
+                          睡袋 ${Number(ord?.租睡袋金額).toLocaleString()}
+                          {ord?.租睡袋付款人ID
+                            ? `（${members.find((x) => x.人員ID === ord.租睡袋付款人ID)?.姓名 || ord.租睡袋付款人ID}付）`
+                            : '（未指定付款人）'}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  {/* 大顆一鍵切換：是否訂餐 / 是否租睡袋（高對比 ≥ 4.5:1） */}
+                  <div className="grid grid-cols-2 gap-2.5">
                     <button
                       type="button"
                       onClick={() => toggleOrderField(m.人員ID, '是否訂餐')}
                       aria-pressed={wantMeal}
-                      className={`flex min-h-[48px] items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors ${
+                      className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl border-2 px-3 py-2 text-sm font-extrabold transition-all active:scale-[0.97] ${
                         wantMeal
-                          ? 'border-2 border-slate-900 bg-slate-900 text-white dark:border-sky-400 dark:bg-sky-400 dark:text-slate-950'
-                          : 'border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200'
+                          ? 'border-amber-800 bg-amber-700 text-white dark:border-amber-400 dark:bg-amber-400 dark:text-slate-950 shadow-sm'
+                          : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
                       }`}
                     >
-                      <span
-                        aria-hidden="true"
-                        className={`flex h-4 w-4 items-center justify-center rounded border ${
-                          wantMeal
-                            ? 'border-white/70 bg-white/20 dark:border-slate-950/60'
-                            : 'border-slate-500 dark:border-slate-400'
-                        }`}
-                      >
-                        {wantMeal && <Check className="h-3 w-3 stroke-[3]" />}
-                      </span>
-                      <span>{wantMeal ? '要訂餐' : '餐食自理'}</span>
+                      {wantMeal ? (
+                        <Utensils className="h-4 w-4 shrink-0" />
+                      ) : (
+                        <UtensilsCrossed className="h-4 w-4 shrink-0 opacity-75" />
+                      )}
+                      <span>{wantMeal ? '✓ 要訂餐' : '餐食自理'}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => toggleOrderField(m.人員ID, '是否租睡袋')}
                       aria-pressed={wantBag}
-                      className={`flex min-h-[48px] items-center justify-center gap-2 rounded-lg px-3 text-sm font-semibold transition-colors ${
+                      className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl border-2 px-3 py-2 text-sm font-extrabold transition-all active:scale-[0.97] ${
                         wantBag
-                          ? 'border-2 border-slate-900 bg-slate-900 text-white dark:border-sky-400 dark:bg-sky-400 dark:text-slate-950'
-                          : 'border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200'
+                          ? 'border-indigo-700 bg-indigo-700 text-white dark:border-indigo-400 dark:bg-indigo-400 dark:text-slate-950 shadow-sm'
+                          : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
                       }`}
                     >
-                      <span
-                        aria-hidden="true"
-                        className={`flex h-4 w-4 items-center justify-center rounded border ${
-                          wantBag
-                            ? 'border-white/70 bg-white/20 dark:border-slate-950/60'
-                            : 'border-slate-500 dark:border-slate-400'
-                        }`}
-                      >
-                        {wantBag && <Check className="h-3 w-3 stroke-[3]" />}
-                      </span>
-                      <span>{wantBag ? '租睡袋' : '自備睡袋'}</span>
+                      <BedDouble className={`h-4 w-4 shrink-0 ${wantBag ? '' : 'opacity-75'}`} />
+                      <span>{wantBag ? '✓ 租睡袋' : '自備睡袋'}</span>
                     </button>
                   </div>
-                </div>
+
+                  {/* 訂餐／租借備註摘要 */}
+                  {(ord?.訂餐餐別備註 || ord?.租借晚數與備註) && (
+                    <div className="rounded-xl bg-slate-100/90 dark:bg-slate-800/70 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 space-y-0.5">
+                      {ord?.訂餐餐別備註 && (
+                        <div>
+                          <span className="font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
+                            訂餐備註：
+                          </span>
+                          {ord.訂餐餐別備註}
+                        </div>
+                      )}
+                      {ord?.租借晚數與備註 && (
+                        <div>
+                          <span className="font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
+                            睡袋備註：
+                          </span>
+                          {ord.租借晚數與備註}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </article>
               );
             })}
-          </section>
+          </div>
         </div>
       ) : (
-        <div className="space-y-6">
-          {/* 食材總重與新增 */}
-          <section className="flex items-end justify-between gap-4 px-1">
-            <div className="min-w-0">
-              <div className="ui-sub">食材總重量</div>
-              <div className="mt-[2px] ui-kpi">
-                {(mealStats.totalWeightG / 1000).toFixed(2)} kg
+        /* 視圖 2：各餐規劃與食材攜帶 */
+        <div className="space-y-4">
+          {/* 食材總準備度與背負重量（唯讀） */}
+          <section className="readonly-surface p-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                <ShoppingBasket className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <span>
+                  食材準備進度：{mealStats.ready} / {mealStats.total} 餐
+                </span>
               </div>
-              <div className="mt-[2px] ui-sub tabular-nums">
-                已準備 {mealStats.ready} / {mealStats.total} 餐
-                {mealStats.weightByMember.length > 0
-                  ? ` · ${mealStats.weightByMember
-                      .map(([mid, g]) => `${shortName(mid)} ${(g / 1000).toFixed(2)}kg`)
-                      .join('、')}`
-                  : ''}
-              </div>
+              <span className="inline-flex items-center gap-1 rounded-full bg-white dark:bg-slate-900 px-2.5 py-0.5 text-xs font-extrabold text-slate-800 dark:text-slate-100 border border-slate-200 dark:border-slate-700">
+                <Scale className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                食材總重 {(mealStats.totalWeightG / 1000).toFixed(2)} kg
+              </span>
             </div>
-            <button type="button" onClick={openNewMeal} className="ui-btn-primary shrink-0">
-              新增餐食
-            </button>
+
+            {mealStats.weightByMember.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200 dark:border-slate-800">
+                <span className="text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
+                  食材背負：
+                </span>
+                {mealStats.weightByMember.map(([mid, g]) => (
+                  <div key={mid} className="inline-flex items-center gap-1">
+                    <MemberBadge memberId={mid} members={members} vehicles={vehicles} />
+                    <span className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                      {(g / 1000).toFixed(2)}kg
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
           </section>
 
-          {/* 天數篩選 */}
-          <div className="flex flex-wrap gap-2">
+          {/* 天數篩選 + 新增按鈕 */}
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex gap-1.5 overflow-x-auto no-scrollbar">
+              <button
+                type="button"
+                onClick={() => setDayFilter('ALL')}
+                className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-extrabold ${
+                  dayFilter === 'ALL'
+                    ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950'
+                    : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                }`}
+              >
+                全部 ({mealPlans.length})
+              </button>
+              {availableDays.map((day) => (
+                <button
+                  key={day}
+                  type="button"
+                  onClick={() => setDayFilter(day)}
+                  className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-extrabold ${
+                    dayFilter === day
+                      ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950'
+                      : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  {day}
+                </button>
+              ))}
+            </div>
+
             <button
               type="button"
-              onClick={() => setDayFilter('ALL')}
-              className={dayFilter === 'ALL' ? 'ui-pill-active' : 'ui-pill'}
+              onClick={openNewMeal}
+              className="btn-primary shrink-0 py-2 px-3 text-xs"
             >
-              全部 ({mealPlans.length})
+              <Plus className="h-4 w-4" />
+              新增餐食
             </button>
-            {availableDays.map((day) => (
-              <button
-                key={day}
-                type="button"
-                onClick={() => setDayFilter(day)}
-                className={dayFilter === day ? 'ui-pill-active' : 'ui-pill'}
-              >
-                {day}
-              </button>
-            ))}
           </div>
 
-          {/* 依天數分組的餐食清單（點整列編輯，右側 48x48 勾選已準備） */}
-          <div className="ui-card">
-            {mealsByDay.length === 0 ? (
-              <p className="p-4 ui-body text-slate-600 dark:text-slate-400">
-                還沒有餐食規劃。
-              </p>
+          {/* 餐食規劃清單 */}
+          <div className="space-y-3">
+            {filteredMeals.length === 0 ? (
+              <div className="readonly-surface p-8 text-center text-sm font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
+                尚無餐食規劃，點右上角「新增餐食」開始安排菜單與食材分工！
+              </div>
             ) : (
-              mealsByDay.map(([day, items]) => (
-                <div
-                  key={day}
-                  className="border-b border-slate-200 last:border-b-0 dark:border-slate-800"
-                >
-                  <div className="px-4 pt-3 ui-sub font-semibold text-slate-900 dark:text-slate-200">
-                    {day}
-                  </div>
-                  {items.map((item) => {
-                    const car = vehicles.find((v) => v.車輛ID === item.攜帶車輛ID);
-                    const meta = [
-                      item.餐別,
-                      item.用餐方式,
-                      item.採買攜帶人ID ? `${shortName(item.採買攜帶人ID)}攜帶` : '',
-                      car ? `${car.色系標籤}車` : '',
-                      Number(item.預估重量g) > 0
-                        ? `${(Number(item.預估重量g) / 1000).toFixed(2)}kg`
-                        : '',
-                    ].filter(Boolean);
+              filteredMeals.map((item) => {
+                const car = vehicles.find((v) => v.車輛ID === item.攜帶車輛ID);
+                const carPalette = getCarPalette(car?.色系標籤);
 
-                    return (
-                      <div
-                        key={item.餐食ID}
-                        className="flex items-start justify-between gap-2 px-4 py-1"
-                      >
+                return (
+                  <article
+                    key={item.餐食ID}
+                    className={`rounded-2xl border-2 p-3.5 space-y-2.5 shadow-sm transition-colors ${
+                      item.已準備
+                        ? 'border-emerald-300 dark:border-emerald-700 bg-emerald-50/40 dark:bg-emerald-950/20'
+                        : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="rounded-lg bg-slate-900 dark:bg-slate-700 px-2 py-0.5 text-xs font-black text-white">
+                            {item.天數} · {item.餐別}
+                          </span>
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                              MODE_STYLE[item.用餐方式] || MODE_STYLE['個人自理']
+                            }`}
+                          >
+                            {item.用餐方式}
+                          </span>
+                          {Number(item.預估重量g) > 0 && (
+                            <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+                              <Scale className="h-3 w-3" />
+                              {(Number(item.預估重量g) / 1000).toFixed(2)}kg
+                            </span>
+                          )}
+                        </div>
+                        <h4 className="text-base font-extrabold text-slate-900 dark:text-white">
+                          {item.餐點內容}
+                        </h4>
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2.5">
                         <button
                           type="button"
                           onClick={() => openEditMeal(item)}
-                          aria-label={`編輯 ${item.天數} ${item.餐別} ${item.餐點內容}`}
-                          className="min-h-[56px] min-w-0 flex-1 py-2 text-left active:opacity-75"
+                          className="icon-btn text-slate-700 dark:text-slate-200"
+                          aria-label={`編輯${item.餐點內容}`}
                         >
-                          <div className="ui-item break-words">{item.餐點內容}</div>
-                          <div className="mt-[2px] ui-sub tabular-nums">{meta.join(' · ')}</div>
-                          {item.食材清單 && (
-                            <div className="mt-1 ui-sub whitespace-pre-wrap break-words">
-                              食材：{item.食材清單}
-                            </div>
-                          )}
-                          {item.備註 && <div className="mt-[2px] ui-sub">{item.備註}</div>}
+                          <Edit3 className="h-4 w-4" />
                         </button>
-
                         <button
                           type="button"
-                          onClick={() =>
-                            mutateRecord('餐食規劃', 'patch', item.餐食ID, {
-                              已準備: !item.已準備,
-                            })
-                          }
-                          aria-pressed={item.已準備}
-                          aria-label={`${item.餐點內容}：${item.已準備 ? '已備妥' : '未準備'}`}
-                          className="-mr-2 mt-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-lg active:bg-slate-100 dark:active:bg-slate-800"
+                          onClick={() => deleteMeal(item)}
+                          className="icon-btn text-rose-700 dark:text-rose-400"
+                          aria-label={`刪除${item.餐點內容}`}
                         >
-                          <span
-                            aria-hidden="true"
-                            className={`flex h-5 w-5 items-center justify-center rounded border ${
-                              item.已準備
-                                ? 'border-slate-900 bg-slate-900 text-white dark:border-sky-400 dark:bg-sky-400 dark:text-slate-950'
-                                : 'border-slate-500 dark:border-slate-400'
-                            }`}
-                          >
-                            {item.已準備 && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                          </span>
+                          <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
-                    );
-                  })}
-                </div>
-              ))
+                    </div>
+
+                    {item.食材清單 && (
+                      <div className="rounded-xl bg-slate-100/90 dark:bg-slate-800/80 p-2.5 text-xs font-medium text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
+                        <span className="font-extrabold text-slate-500 dark:text-slate-600 dark:text-slate-300">
+                          食材／物資：
+                        </span>
+                        {item.食材清單}
+                      </div>
+                    )}
+
+                    {/* 攜帶人、車輛與已準備大按鈕 */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        {item.採買攜帶人ID && (
+                          <>
+                            <span className="font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
+                              負責：
+                            </span>
+                            <MemberBadge
+                              memberId={item.採買攜帶人ID}
+                              members={members}
+                              vehicles={vehicles}
+                            />
+                          </>
+                        )}
+                        {car && (
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-extrabold ${carPalette.badgeBg} ${carPalette.badgeText} ${carPalette.badgeBorder}`}
+                          >
+                            <Car className="h-3 w-3" />
+                            {car.色系標籤}車
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() =>
+                          mutateRecord('餐食規劃', 'patch', item.餐食ID, {
+                            已準備: !item.已準備,
+                          })
+                        }
+                        aria-pressed={item.已準備}
+                        className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold transition-all active:scale-95 ${
+                          item.已準備
+                            ? 'border-emerald-600 bg-emerald-600 text-white dark:border-emerald-400 dark:bg-emerald-500 dark:text-slate-950'
+                            : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                        }`}
+                      >
+                        <span
+                          className={`flex h-4 w-4 items-center justify-center rounded border ${
+                            item.已準備
+                              ? 'border-white/70 bg-white/20'
+                              : 'border-slate-400 dark:border-slate-500'
+                          }`}
+                        >
+                          {item.已準備 && <Check className="h-3 w-3 stroke-[3]" />}
+                        </span>
+                        <span>{item.已準備 ? '已採買／備妥' : '待準備'}</span>
+                      </button>
+                    </div>
+
+                    {item.備註 && (
+                      <div className="text-xs text-slate-500 dark:text-slate-600 dark:text-slate-300">
+                        備註：{item.備註}
+                      </div>
+                    )}
+                  </article>
+                );
+              })
             )}
           </div>
         </div>
       )}
 
-      {/* 個人訂餐與租睡袋詳填 Modal */}
+      {/* 個人訂餐與租睡袋詳填 Modal（透過 Portal 渲染） */}
       <ModalPortal
         isOpen={Boolean(editingOrderMember)}
         onClose={() => setEditingOrderMember(null)}
         isDirty={orderDirty}
       >
         {editingOrderMember && (
-          <div className="ui-sheet">
+          <div className="modal-sheet">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="ui-title">{shortName(editingOrderMember.人員ID)} · 訂餐與租睡袋</h3>
+              <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+                {editingOrderMember.姓名} — 訂餐與租睡袋
+              </h3>
               <button
                 type="button"
                 onClick={() => setEditingOrderMember(null)}
-                className="-mr-2 flex h-12 w-12 items-center justify-center rounded-lg text-slate-600 dark:text-slate-400"
+                className="flex h-12 w-12 items-center justify-center rounded-xl text-slate-600 dark:text-slate-300"
                 aria-label="關閉"
               >
-                <X className="h-5 w-5" aria-hidden="true" />
+                <X className="h-5 w-5" />
               </button>
             </div>
 
@@ -667,49 +860,55 @@ export function MealsTab() {
               onChange={() => setOrderDirty(true)}
               className="mt-4 space-y-4"
             >
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => {
                     setOrderDirty(true);
                     setOrderDraft((prev) => ({ ...prev, 是否訂餐: !prev.是否訂餐 }));
                   }}
-                  className={`min-h-[48px] rounded-lg text-sm font-semibold ${
+                  className={`flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border-2 text-sm font-extrabold ${
                     orderDraft.是否訂餐
-                      ? 'border-2 border-slate-900 bg-slate-900 text-white dark:border-sky-400 dark:bg-sky-400 dark:text-slate-950'
-                      : 'border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200'
+                      ? 'border-amber-800 bg-amber-700 text-white dark:bg-amber-400 dark:text-slate-950'
+                      : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
                   }`}
                 >
-                  {orderDraft.是否訂餐 ? '要訂餐' : '餐食自理'}
+                  <Utensils className="h-4 w-4" />
+                  {orderDraft.是否訂餐 ? '✓ 要訂餐' : '餐食自理'}
                 </button>
+
                 <button
                   type="button"
                   onClick={() => {
                     setOrderDirty(true);
                     setOrderDraft((prev) => ({ ...prev, 是否租睡袋: !prev.是否租睡袋 }));
                   }}
-                  className={`min-h-[48px] rounded-lg text-sm font-semibold ${
+                  className={`flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border-2 text-sm font-extrabold ${
                     orderDraft.是否租睡袋
-                      ? 'border-2 border-slate-900 bg-slate-900 text-white dark:border-sky-400 dark:bg-sky-400 dark:text-slate-950'
-                      : 'border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200'
+                      ? 'border-indigo-700 bg-indigo-700 text-white dark:bg-indigo-400 dark:text-slate-950'
+                      : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
                   }`}
                 >
-                  {orderDraft.是否租睡袋 ? '租睡袋' : '自備睡袋'}
+                  <BedDouble className="h-4 w-4" />
+                  {orderDraft.是否租睡袋 ? '✓ 租睡袋' : '自備睡袋'}
                 </button>
               </div>
 
               <div>
-                <label className="ui-label mb-2">飲食習慣</label>
-                <div className="mb-2 flex flex-wrap gap-2">
+                <label className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  飲食習慣／禁忌
+                </label>
+                <div className="mb-2 flex flex-wrap gap-1.5">
                   {DIET_OPTIONS.map((d) => (
                     <button
                       key={d}
                       type="button"
-                      onClick={() => {
-                        setOrderDraft({ ...orderDraft, 飲食習慣: d });
-                        setOrderDirty(true);
-                      }}
-                      className={orderDraft.飲食習慣 === d ? 'ui-pill-active' : 'ui-pill'}
+                      onClick={() => setOrderDraft({ ...orderDraft, 飲食習慣: d })}
+                      className={`rounded-full px-3 py-1 text-xs font-extrabold ${
+                        orderDraft.飲食習慣 === d
+                          ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                      }`}
                     >
                       {d}
                     </button>
@@ -719,112 +918,131 @@ export function MealsTab() {
                   type="text"
                   value={orderDraft.飲食習慣}
                   onChange={(e) => setOrderDraft({ ...orderDraft, 飲食習慣: e.target.value })}
-                  className="ui-input"
+                  placeholder="例：葷食、蛋奶素、不吃蝦蟹..."
+                  className="input-field text-sm"
                 />
               </div>
 
               <div>
-                <label className="ui-label mb-1">訂餐餐別備註</label>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  訂餐餐別備註
+                </label>
                 <input
                   type="text"
                   value={orderDraft.訂餐餐別備註}
-                  onChange={(e) => setOrderDraft({ ...orderDraft, 訂餐餐別備註: e.target.value })}
-                  placeholder="例如：D2 早早 + D2 晚"
-                  className="ui-input"
+                  onChange={(e) =>
+                    setOrderDraft({ ...orderDraft, 訂餐餐別備註: e.target.value })
+                  }
+                  placeholder="例：D1晚 + D2早早 + D2晚（或全程自理）"
+                  className="input-field text-sm"
                 />
               </div>
 
-              {/* 訂餐費用與付款人（自動計入分帳） */}
-              <div className="grid grid-cols-2 gap-3 border-t border-slate-200 dark:border-slate-800 pt-3">
-                <div>
-                  <label className="ui-label mb-1">訂餐價錢（元）</label>
-                  <input
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={orderDraft.訂餐金額 || ''}
-                    onChange={(e) =>
-                      setOrderDraft({ ...orderDraft, 訂餐金額: Number(e.target.value) || 0 })
-                    }
-                    placeholder="0"
-                    className="ui-input tabular-nums"
-                  />
+              {/* 訂餐與租睡袋價錢與付款人（計入分帳） */}
+              <div className="rounded-xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/25 p-3 space-y-2.5">
+                <div className="text-xs font-extrabold text-emerald-900 dark:text-emerald-200">
+                  訂餐＆租睡袋費用與付款人（自動計入分帳）
                 </div>
-                <div>
-                  <label className="ui-label mb-1">訂餐付款人</label>
-                  <select
-                    value={orderDraft.訂餐付款人ID || ''}
-                    onChange={(e) =>
-                      setOrderDraft({ ...orderDraft, 訂餐付款人ID: e.target.value })
-                    }
-                    className="ui-input"
-                  >
-                    <option value="">請選擇</option>
-                    {members.map((m) => (
-                      <option key={m.人員ID} value={m.人員ID}>
-                        {m.姓名}
-                      </option>
-                    ))}
-                  </select>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                      訂餐價錢（元）
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={orderDraft.訂餐金額 || ''}
+                      onChange={(e) =>
+                        setOrderDraft({ ...orderDraft, 訂餐金額: Number(e.target.value) || 0 })
+                      }
+                      placeholder="0"
+                      className="input-field text-sm font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                      訂餐付款人
+                    </label>
+                    <select
+                      value={orderDraft.訂餐付款人ID || ''}
+                      onChange={(e) =>
+                        setOrderDraft({ ...orderDraft, 訂餐付款人ID: e.target.value })
+                      }
+                      className="input-field text-sm font-bold"
+                    >
+                      <option value="">— 請選擇 —</option>
+                      {members.map((m) => (
+                        <option key={m.人員ID} value={m.人員ID}>
+                          {m.姓名}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
-              </div>
 
-              {/* 租睡袋費用與付款人（自動計入分帳） */}
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="ui-label mb-1">租睡袋價錢（元）</label>
-                  <input
-                    type="number"
-                    min={0}
-                    inputMode="numeric"
-                    value={orderDraft.租睡袋金額 || ''}
-                    onChange={(e) =>
-                      setOrderDraft({ ...orderDraft, 租睡袋金額: Number(e.target.value) || 0 })
-                    }
-                    placeholder="0"
-                    className="ui-input tabular-nums"
-                  />
-                </div>
-                <div>
-                  <label className="ui-label mb-1">租睡袋付款人</label>
-                  <select
-                    value={orderDraft.租睡袋付款人ID || ''}
-                    onChange={(e) =>
-                      setOrderDraft({ ...orderDraft, 租睡袋付款人ID: e.target.value })
-                    }
-                    className="ui-input"
-                  >
-                    <option value="">請選擇</option>
-                    {members.map((m) => (
-                      <option key={m.人員ID} value={m.人員ID}>
-                        {m.姓名}
-                      </option>
-                    ))}
-                  </select>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                      租睡袋價錢（元）
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      inputMode="numeric"
+                      value={orderDraft.租睡袋金額 || ''}
+                      onChange={(e) =>
+                        setOrderDraft({ ...orderDraft, 租睡袋金額: Number(e.target.value) || 0 })
+                      }
+                      placeholder="0"
+                      className="input-field text-sm font-bold"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                      租睡袋付款人
+                    </label>
+                    <select
+                      value={orderDraft.租睡袋付款人ID || ''}
+                      onChange={(e) =>
+                        setOrderDraft({ ...orderDraft, 租睡袋付款人ID: e.target.value })
+                      }
+                      className="input-field text-sm font-bold"
+                    >
+                      <option value="">— 請選擇 —</option>
+                      {members.map((m) => (
+                        <option key={m.人員ID} value={m.人員ID}>
+                          {m.姓名}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
                 </div>
               </div>
 
               <div>
-                <label className="ui-label mb-1">睡袋租借晚數與備註</label>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  睡袋租借晚數與備註
+                </label>
                 <input
                   type="text"
                   value={orderDraft.租借晚數與備註}
                   onChange={(e) =>
                     setOrderDraft({ ...orderDraft, 租借晚數與備註: e.target.value })
                   }
-                  placeholder="例如：租 2 晚（D1、D2）"
-                  className="ui-input"
+                  placeholder="例：租 2 晚（D1、D2），另需加租睡墊"
+                  className="input-field text-sm"
                 />
               </div>
 
               <div className="flex gap-2 pt-2">
-                <button type="submit" className="ui-btn-primary flex-1">
-                  儲存
+                <button type="submit" className="btn-primary flex-1">
+                  儲存需求
                 </button>
                 <button
                   type="button"
                   onClick={() => setEditingOrderMember(null)}
-                  className="ui-btn-secondary"
+                  className="btn-secondary"
                 >
                   取消
                 </button>
@@ -834,29 +1052,32 @@ export function MealsTab() {
         )}
       </ModalPortal>
 
-      {/* 統一設定訂餐與租睡袋單價與付款人 Modal */}
+      {/* 批次統一設定訂餐與租睡袋價錢與付款人 Modal */}
       <ModalPortal isOpen={batchModalOpen} onClose={() => setBatchModalOpen(false)}>
-        <div className="ui-sheet">
+        <div className="modal-sheet">
           <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-            <h3 className="ui-title">統一設定價錢與付款人</h3>
+            <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+              統一設定訂餐＆租睡袋價錢
+            </h3>
             <button
               type="button"
               onClick={() => setBatchModalOpen(false)}
-              className="-mr-2 flex h-12 w-12 items-center justify-center rounded-lg text-slate-600 dark:text-slate-400"
+              className="flex h-12 w-12 items-center justify-center rounded-xl text-slate-600 dark:text-slate-300"
               aria-label="關閉"
             >
-              <X className="h-5 w-5" aria-hidden="true" />
+              <X className="h-5 w-5" />
             </button>
           </div>
 
-          <form onSubmit={applyBatchPrices} className="mt-4 space-y-4">
-            <p className="ui-sub">
-              會批次套用到所有已勾選「要訂餐」或「租睡袋」的隊員，並自動計入分帳；留空表示該項不修改。
+          <form onSubmit={applyBatchPrices} className="mt-4 space-y-3.5">
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              會批次套用到所有已勾選「要訂餐」或「租睡袋」的隊員並自動計入分帳；留空表示該項不修改。
             </p>
-
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="ui-label mb-1">每人訂餐價錢（元）</label>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  每人訂餐價錢（元）
+                </label>
                 <input
                   type="number"
                   min={0}
@@ -868,18 +1089,20 @@ export function MealsTab() {
                       mealPrice: e.target.value === '' ? '' : Number(e.target.value),
                     })
                   }
-                  placeholder="例如：700"
-                  className="ui-input tabular-nums"
+                  placeholder="例：700"
+                  className="input-field font-bold"
                 />
               </div>
               <div>
-                <label className="ui-label mb-1">訂餐付款人</label>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  訂餐付款人
+                </label>
                 <select
                   value={batchDraft.mealPayerId}
                   onChange={(e) => setBatchDraft({ ...batchDraft, mealPayerId: e.target.value })}
-                  className="ui-input"
+                  className="input-field text-sm font-bold"
                 >
-                  <option value="">請選擇</option>
+                  <option value="">— 請選擇 —</option>
                   {members.map((m) => (
                     <option key={m.人員ID} value={m.人員ID}>
                       {m.姓名}
@@ -891,7 +1114,9 @@ export function MealsTab() {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="ui-label mb-1">每人租睡袋價錢（元）</label>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  每人租睡袋價錢（元）
+                </label>
                 <input
                   type="number"
                   min={0}
@@ -903,18 +1128,20 @@ export function MealsTab() {
                       bagPrice: e.target.value === '' ? '' : Number(e.target.value),
                     })
                   }
-                  placeholder="例如：400"
-                  className="ui-input tabular-nums"
+                  placeholder="例：400"
+                  className="input-field font-bold"
                 />
               </div>
               <div>
-                <label className="ui-label mb-1">租睡袋付款人</label>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  租睡袋付款人
+                </label>
                 <select
                   value={batchDraft.bagPayerId}
                   onChange={(e) => setBatchDraft({ ...batchDraft, bagPayerId: e.target.value })}
-                  className="ui-input"
+                  className="input-field text-sm font-bold"
                 >
-                  <option value="">請選擇</option>
+                  <option value="">— 請選擇 —</option>
                   {members.map((m) => (
                     <option key={m.人員ID} value={m.人員ID}>
                       {m.姓名}
@@ -925,13 +1152,13 @@ export function MealsTab() {
             </div>
 
             <div className="flex gap-2 pt-2">
-              <button type="submit" className="ui-btn-primary flex-1">
+              <button type="submit" className="btn-primary flex-1">
                 套用並計入分帳
               </button>
               <button
                 type="button"
                 onClick={() => setBatchModalOpen(false)}
-                className="ui-btn-secondary"
+                className="btn-secondary"
               >
                 取消
               </button>
@@ -940,185 +1167,205 @@ export function MealsTab() {
         </div>
       </ModalPortal>
 
-      {/* 各餐規劃新增／編輯 Modal */}
+      {/* 新增／編輯餐食規劃 Modal（透過 Portal 渲染） */}
       <ModalPortal
         isOpen={mealModalOpen}
         onClose={() => setMealModalOpen(false)}
         isDirty={mealDirty}
       >
-        <div className="ui-sheet">
+        <div className="modal-sheet">
           <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-            <h3 className="ui-title">{editingMealId ? '編輯餐食' : '新增餐食'}</h3>
+            <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+              {editingMealId ? '編輯餐食規劃' : '新增餐食規劃'}
+            </h3>
             <button
               type="button"
               onClick={() => setMealModalOpen(false)}
-              className="-mr-2 flex h-12 w-12 items-center justify-center rounded-lg text-slate-600 dark:text-slate-400"
+              className="flex h-12 w-12 items-center justify-center rounded-xl text-slate-600 dark:text-slate-300"
               aria-label="關閉"
             >
-              <X className="h-5 w-5" aria-hidden="true" />
+              <X className="h-5 w-5" />
             </button>
           </div>
 
           <form
             onSubmit={saveMeal}
             onChange={() => setMealDirty(true)}
-            className="mt-4 space-y-4"
+            className="mt-4 space-y-3.5"
           >
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="ui-label mb-1">天數</label>
-                <select
-                  value={mealDraft.天數}
-                  onChange={(e) => setMealDraft({ ...mealDraft, 天數: e.target.value })}
-                  className="ui-input"
-                >
-                  {DAY_OPTIONS.map((d) => (
-                    <option key={d} value={d}>
-                      {d}
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                    天數
+                  </label>
+                  <select
+                    value={DAY_OPTIONS.includes(mealDraft.天數) ? mealDraft.天數 : 'D1'}
+                    onChange={(e) => setMealDraft({ ...mealDraft, 天數: e.target.value })}
+                    className="input-field text-sm font-bold"
+                  >
+                    {DAY_OPTIONS.map((d) => (
+                      <option key={d} value={d}>
+                        {d}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                    餐別
+                  </label>
+                  <select
+                    value={MEAL_SLOTS.includes(mealDraft.餐別) ? mealDraft.餐別 : '晚餐'}
+                    onChange={(e) => setMealDraft({ ...mealDraft, 餐別: e.target.value })}
+                    className="input-field text-sm font-bold"
+                  >
+                    {MEAL_SLOTS.map((s) => (
+                      <option key={s} value={s}>
+                        {s}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
+
               <div>
-                <label className="ui-label mb-1">餐別</label>
-                <select
-                  value={mealDraft.餐別}
-                  onChange={(e) => setMealDraft({ ...mealDraft, 餐別: e.target.value })}
-                  className="ui-input"
-                >
-                  {MEAL_SLOTS.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
+                <label className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  用餐方式
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {MEAL_MODES.map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setMealDraft({ ...mealDraft, 用餐方式: mode })}
+                      className={`rounded-xl border-2 py-2 text-xs font-extrabold ${
+                        mealDraft.用餐方式 === mode
+                          ? 'border-slate-900 bg-slate-900 text-white dark:border-sky-400 dark:bg-sky-500 dark:text-slate-950'
+                          : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                      }`}
+                    >
+                      {mode}
+                    </button>
                   ))}
-                </select>
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label className="ui-label mb-1">用餐方式</label>
-              <select
-                value={mealDraft.用餐方式}
-                onChange={(e) => setMealDraft({ ...mealDraft, 用餐方式: e.target.value })}
-                className="ui-input"
-              >
-                {MEAL_MODES.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="ui-label mb-1">餐點內容</label>
-              <input
-                type="text"
-                required
-                value={mealDraft.餐點內容}
-                onChange={(e) => setMealDraft({ ...mealDraft, 餐點內容: e.target.value })}
-                placeholder="例如：薑母鴨火鍋配烏龍麵"
-                className="ui-input"
-              />
-            </div>
-
-            <div>
-              <label className="ui-label mb-1">食材清單</label>
-              <textarea
-                rows={2}
-                value={mealDraft.食材清單}
-                onChange={(e) => setMealDraft({ ...mealDraft, 食材清單: e.target.value })}
-                placeholder="列出採買品項與份量"
-                className="ui-input"
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="ui-label mb-1">採買與攜帶人</label>
-                <select
-                  value={mealDraft.採買攜帶人ID}
-                  onChange={(e) => setMealDraft({ ...mealDraft, 採買攜帶人ID: e.target.value })}
-                  className="ui-input"
-                >
-                  <option value="">未指派</option>
-                  {members.map((m) => (
-                    <option key={m.人員ID} value={m.人員ID}>
-                      {m.姓名}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="ui-label mb-1">攜帶車輛</label>
-                <select
-                  value={mealDraft.攜帶車輛ID}
-                  onChange={(e) => setMealDraft({ ...mealDraft, 攜帶車輛ID: e.target.value })}
-                  className="ui-input"
-                >
-                  <option value="">未分車</option>
-                  {vehicles.map((v) => (
-                    <option key={v.車輛ID} value={v.車輛ID}>
-                      {v.色系標籤}車 · {v.車輛名稱}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="ui-label mb-1">預估重量 (g)</label>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  餐點內容／菜單 *
+                </label>
                 <input
-                  type="number"
-                  min={0}
-                  inputMode="numeric"
-                  value={mealDraft.預估重量g || ''}
-                  onChange={(e) => setMealDraft({ ...mealDraft, 預估重量g: Number(e.target.value) })}
-                  placeholder="0"
-                  className="ui-input tabular-nums"
+                  type="text"
+                  required
+                  value={mealDraft.餐點內容}
+                  onChange={(e) => setMealDraft({ ...mealDraft, 餐點內容: e.target.value })}
+                  placeholder="例：雪地薑母鴨火鍋、協作熱稀飯..."
+                  className="input-field"
                 />
               </div>
+
               <div>
-                <label className="ui-label mb-1">備註</label>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  食材清單／攜帶物資
+                </label>
+                <textarea
+                  rows={2}
+                  value={mealDraft.食材清單}
+                  onChange={(e) => setMealDraft({ ...mealDraft, 食材清單: e.target.value })}
+                  placeholder="例：冷凍肉片 600g、高麗菜半顆、烏龍麵 4 包..."
+                  className="input-field text-sm"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-2.5">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                    採買／攜帶人
+                  </label>
+                  <select
+                    value={mealDraft.採買攜帶人ID}
+                    onChange={(e) =>
+                      setMealDraft({ ...mealDraft, 採買攜帶人ID: e.target.value })
+                    }
+                    className="input-field text-xs font-bold"
+                  >
+                    <option value="">— 無 —</option>
+                    {members.map((m) => (
+                      <option key={m.人員ID} value={m.人員ID}>
+                        {m.姓名}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                    攜帶車輛
+                  </label>
+                  <select
+                    value={mealDraft.攜帶車輛ID}
+                    onChange={(e) =>
+                      setMealDraft({ ...mealDraft, 攜帶車輛ID: e.target.value })
+                    }
+                    className="input-field text-xs font-bold"
+                  >
+                    <option value="">— 無 —</option>
+                    {vehicles.map((v) => (
+                      <option key={v.車輛ID} value={v.車輛ID}>
+                        [{v.色系標籤}] {v.車輛名稱}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                    預估重量(g)
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    inputMode="numeric"
+                    value={mealDraft.預估重量g || ''}
+                    onChange={(e) =>
+                      setMealDraft({
+                        ...mealDraft,
+                        預估重量g: Math.max(0, Number(e.target.value) || 0),
+                      })
+                    }
+                    placeholder="0"
+                    className="input-field text-sm"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  備註（選填）
+                </label>
                 <input
                   type="text"
                   value={mealDraft.備註}
                   onChange={(e) => setMealDraft({ ...mealDraft, 備註: e.target.value })}
-                  className="ui-input"
+                  placeholder="例：起登前均分背負、需保冷箱..."
+                  className="input-field text-sm"
                 />
               </div>
-            </div>
 
-            <div className="flex gap-2 pt-2">
-              <button type="submit" className="ui-btn-primary flex-1">
-                儲存
-              </button>
-              <button
-                type="button"
-                onClick={() => setMealModalOpen(false)}
-                className="ui-btn-secondary"
-              >
-                取消
-              </button>
-            </div>
-
-            {editingMealId && (
-              <div className="border-t border-slate-200 dark:border-slate-800 pt-2">
+              <div className="flex gap-2 pt-2">
+                <button type="submit" className="btn-primary flex-1">
+                  儲存餐食
+                </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    const target = mealPlans.find((x) => x.餐食ID === editingMealId);
-                    if (target) deleteMeal(target);
-                  }}
-                  className="ui-btn-danger-text w-full"
+                  onClick={() => setMealModalOpen(false)}
+                  className="btn-secondary"
                 >
-                  刪除這餐
+                  取消
                 </button>
               </div>
-            )}
-          </form>
-        </div>
+            </form>
+          </div>
       </ModalPortal>
     </div>
   );

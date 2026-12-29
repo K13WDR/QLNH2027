@@ -133,6 +133,7 @@ export function createMockData(): AllSheetsData {
         山區地點: '奇萊主山南峰',
         山區緯度: 24.0600,
         山區經度: 121.2797,
+        總集合地圖連結: 'https://www.google.com/maps/search/?api=1&query=南投埔里地理中心碑+7-11',
       },
     ],
     車輛: [
@@ -146,6 +147,7 @@ export function createMockData(): AllSheetsData {
         座位上限: 4,
         油錢過路停車總計: 2600,
         備註: 'AWD 四驅，已備妥雪鏈與車頂箱',
+        集合地圖連結: 'https://www.google.com/maps/search/?api=1&query=板橋高鐵站北二門',
       },
       {
         車輛ID: 'C02',
@@ -157,6 +159,7 @@ export function createMockData(): AllSheetsData {
         座位上限: 4,
         油錢過路停車總計: 1400,
         備註: '後廂放四季帳、雪鏟與熱水壺',
+        集合地圖連結: 'https://www.google.com/maps/search/?api=1&query=台中烏日高鐵站',
       },
     ],
     人員: [
@@ -176,6 +179,7 @@ export function createMockData(): AllSheetsData {
         血型: 'O',
         性別: '男',
         年紀: '34',
+        綽號: '岳哥',
       },
       {
         人員ID: 'M02',
@@ -191,6 +195,7 @@ export function createMockData(): AllSheetsData {
         匯款帳號: '82298765432100',
         性別: '女',
         年紀: '29',
+        綽號: '雪姊',
       },
       {
         人員ID: 'M03',
@@ -204,6 +209,7 @@ export function createMockData(): AllSheetsData {
         緊急連絡人手機: '0944-333-444',
         性別: '男',
         年紀: '36',
+        綽號: '川哥',
       },
       {
         人員ID: 'M04',
@@ -217,6 +223,7 @@ export function createMockData(): AllSheetsData {
         緊急連絡人手機: '0966-444-555',
         性別: '女',
         年紀: '28',
+        綽號: 'Mia',
       },
     ],
     團體裝備: MOCK_GROUP_GEAR.map((g) => ({ ...g })),

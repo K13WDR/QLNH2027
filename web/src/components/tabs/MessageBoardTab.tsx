@@ -1,14 +1,22 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  Bell,
+  BellOff,
+  BellRing,
+  Image as ImageIcon,
   ImagePlus,
+  Info,
   Loader2,
   MapPin,
+  MessageSquareText,
+  Navigation,
   Pin,
+  PinOff,
   RefreshCw,
+  Send,
   Trash2,
   X,
 } from 'lucide-react';
-import { getCarPalette } from '../../constants/colors';
 import { useApp } from '../../context/AppContext';
 import {
   LAZY_MEDIA_SENTINEL,
@@ -18,8 +26,7 @@ import {
 import { formatTaiwanDateTime } from '../../utils/date';
 import { generateUniqueId } from '../../utils/id';
 import { compressImageForSheet } from '../../utils/imageCompress';
-import { buildShortNameMap } from '../../utils/memberName';
-import { InfoButton } from '../common/InfoButton';
+import { MemberBadge } from '../layout/MemberBadge';
 import { ModalPortal } from '../common/ModalPortal';
 
 const CATEGORIES: BoardCategory[] = ['公告', '集合交通', '裝備討論', '即時回報', '一般'];
@@ -27,27 +34,27 @@ const CATEGORIES: BoardCategory[] = ['公告', '集合交通', '裝備討論', '
 const GPS_CHECKIN_PRESETS = [
   {
     label: '抵登山口',
-    text: '已抵達登山口，準備起登。',
-    colorClass:
-      'border-sky-300 bg-sky-50 text-sky-900 dark:border-sky-700 dark:bg-sky-950/60 dark:text-sky-200 active:bg-sky-100',
+    text: '已抵達登山口，準備起登！',
+    btnClass:
+      'border-sky-400 bg-sky-100 text-sky-950 dark:border-sky-600 dark:bg-sky-950/70 dark:text-sky-200',
   },
   {
     label: '抵山莊營地',
-    text: '已抵達山莊／營地，全員狀況良好。',
-    colorClass:
-      'border-indigo-300 bg-indigo-50 text-indigo-900 dark:border-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-200 active:bg-indigo-100',
+    text: '已抵達山莊／營地，全員狀況良好！',
+    btnClass:
+      'border-indigo-400 bg-indigo-100 text-indigo-950 dark:border-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-200',
   },
   {
     label: '雪況回報',
     text: '現場雪況／結冰回報：',
-    colorClass:
-      'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-200 active:bg-amber-100',
+    btnClass:
+      'border-amber-400 bg-amber-100 text-amber-950 dark:border-amber-600 dark:bg-amber-950/70 dark:text-amber-200',
   },
   {
     label: '平安下山',
-    text: '全員已平安下山抵登山口。',
-    colorClass:
-      'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-200 active:bg-emerald-100',
+    text: '全員已平安下山抵登山口，報平安！',
+    btnClass:
+      'border-emerald-400 bg-emerald-100 text-emerald-950 dark:border-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-200',
   },
 ];
 
@@ -57,11 +64,20 @@ function extractGpsCoords(text: string): { lat: string; lng: string } | null {
   return { lat: m[1], lng: m[2] };
 }
 
+const CATEGORY_STYLE: Record<string, string> = {
+  公告: 'bg-rose-100 text-rose-800 dark:bg-rose-900/60 dark:text-rose-200',
+  集合交通: 'bg-sky-100 text-sky-800 dark:bg-sky-900/60 dark:text-sky-200',
+  裝備討論: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-200',
+  即時回報: 'bg-amber-100 text-amber-900 dark:bg-amber-900/60 dark:text-amber-200',
+  一般: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+};
+
 function formatMsgTime(iso: string): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (isNaN(d.getTime())) return iso;
-  const diffMin = Math.floor((Date.now() - d.getTime()) / 60000);
+  const now = Date.now();
+  const diffMin = Math.floor((now - d.getTime()) / 60000);
   if (diffMin >= 0 && diffMin < 1) return '剛剛';
   if (diffMin >= 1 && diffMin < 60) return `${diffMin} 分鐘前`;
   return formatTaiwanDateTime(iso);
@@ -91,14 +107,13 @@ export function MessageBoardTab() {
   const vehicles = data.車輛;
   const messages = data.留言板;
 
-  const shortNameMap = useMemo(() => buildShortNameMap(members), [members]);
-  const shortName = (id?: string) => (id ? shortNameMap.get(id) || id : '隊友');
-
   const [filterCat, setFilterCat] = useState<string>('ALL');
   const [content, setContent] = useState('');
   const [category, setCategory] = useState<BoardCategory>('一般');
   const [pinNew, setPinNew] = useState(false);
+  const [showNotifyHelp, setShowNotifyHelp] = useState(false);
 
+  // 圖片附加與燈箱預覽 + GPS 打卡
   const [imageDataUrl, setImageDataUrl] = useState<string>('');
   const [imageInfo, setImageInfo] = useState<string>('');
   const [compressing, setCompressing] = useState(false);
@@ -107,9 +122,24 @@ export function MessageBoardTab() {
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  async function handleLoadLazyMessageImage(msg: BoardMessage) {
+    setLoadingMsgImageId(msg.留言ID);
+    try {
+      const img = await loadMedia('留言板', msg.留言ID, msg.圖片);
+      if (img) {
+        setLightboxImage(img);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '照片載入失敗');
+    } finally {
+      setLoadingMsgImageId(null);
+    }
+  }
+
   const sortedMessages = useMemo(() => {
     const filtered =
       filterCat === 'ALL' ? messages : messages.filter((m) => m.類別 === filterCat);
+
     return [...filtered].sort((a, b) => {
       if (a.置頂 !== b.置頂) return a.置頂 ? -1 : 1;
       return String(b.時間 || '').localeCompare(String(a.時間 || ''));
@@ -118,25 +148,33 @@ export function MessageBoardTab() {
 
   async function handlePickImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    // 清空 value 讓同一張圖取消後還能再選
     e.target.value = '';
     if (!file) return;
+
     setCompressing(true);
     try {
       const result = await compressImageForSheet(file);
       setImageDataUrl(result.dataUrl);
-      setImageInfo(`${result.width}×${result.height} · 約 ${result.sizeKB}KB`);
+      setImageInfo(`${result.width}×${result.height} · 約 ${result.sizeKB}KB（離線可看）`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : '圖片處理失敗');
+      const msg = err instanceof Error ? err.message : '圖片處理失敗';
+      showToast(msg);
     } finally {
       setCompressing(false);
     }
+  }
+
+  function clearAttachedImage() {
+    setImageDataUrl('');
+    setImageInfo('');
   }
 
   function handleGpsQuickFill(baseText: string) {
     setCategory('即時回報');
     if (!('geolocation' in navigator)) {
       setContent((prev) => (prev ? `${prev}\n${baseText}` : baseText));
-      showToast('這支手機不支援定位，已帶入文字範本');
+      showToast('此裝置不支援 GPS，已帶入文字範本');
       return;
     }
 
@@ -147,18 +185,18 @@ export function MessageBoardTab() {
         const lng = pos.coords.longitude.toFixed(5);
         const altPart =
           typeof pos.coords.altitude === 'number' && !isNaN(pos.coords.altitude)
-            ? `｜海拔約 ${Math.round(pos.coords.altitude)}m`
+            ? `｜海拔：約 ${Math.round(pos.coords.altitude)}m`
             : '';
         const accPart = pos.coords.accuracy ? `（誤差 ±${Math.round(pos.coords.accuracy)}m）` : '';
         const stamped = `${baseText}\n座標：${lat}, ${lng}${altPart}${accPart}`;
         setContent((prev) => (prev ? `${prev}\n${stamped}` : stamped));
         setLocatingGps(false);
-        showToast('已帶入衛星座標');
+        showToast('已取得衛星 GPS 座標（無網路也能定位）');
       },
       () => {
         setContent((prev) => (prev ? `${prev}\n${baseText}` : baseText));
         setLocatingGps(false);
-        showToast('未能取得定位，已先帶入文字範本');
+        showToast('未能取得 GPS 座標（請確認定位權限），已帶入文字範本');
       },
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 },
     );
@@ -185,30 +223,17 @@ export function MessageBoardTab() {
 
     setContent('');
     setPinNew(false);
-    setImageDataUrl('');
-    setImageInfo('');
-    showToast(isOnline && !isMockMode ? '已發送留言' : '已先存在手機，有訊號會送出');
+    clearAttachedImage();
+    showToast(isOnline && !isMockMode ? '已發送留言，正在同步給隊友...' : '已發布留言（離線暫存本機）');
 
     if (isOnline && !isMockMode) {
       void syncNow(undefined, undefined, { silent: true });
     }
   }
 
-  async function handleLoadLazyMessageImage(msg: BoardMessage) {
-    setLoadingMsgImageId(msg.留言ID);
-    try {
-      const img = await loadMedia('留言板', msg.留言ID, msg.圖片);
-      if (img) setLightboxImage(img);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : '照片載入失敗');
-    } finally {
-      setLoadingMsgImageId(null);
-    }
-  }
-
   function togglePin(msg: BoardMessage) {
     mutateRecord('留言板', 'patch', msg.留言ID, { 置頂: !msg.置頂 });
-    showToast(msg.置頂 ? '已取消置頂' : '已置頂留言');
+    showToast(msg.置頂 ? '已取消置頂' : '已置頂該則留言');
   }
 
   function deleteMessage(msg: BoardMessage) {
@@ -218,115 +243,158 @@ export function MessageBoardTab() {
   }
 
   return (
-    <div className="space-y-6">
-      {/* 1. 新留言手機通知設定 */}
-      <section className="ui-card p-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center">
-              <h2 className="ui-title">新留言通知</h2>
-              <InfoButton
-                title="手機留言通知"
-                description="開啟 App 期間會定期檢查有沒有新留言並跳通知。iPhone 需先從 Safari 分享選單點「加入主畫面」後才能開啟通知；若要鎖屏也收到推播，可在試算表後端設定 ntfy、Telegram 或 LINE 推播。"
-              />
+    <div className="space-y-4">
+      {/* 1. 手機通知設定卡片 */}
+      <section className="editable-surface p-3.5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {notificationsEnabled ? (
+              <BellRing className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            ) : (
+              <Bell className="h-5 w-5 shrink-0 text-sky-600 dark:text-sky-400" />
+            )}
+            <div className="min-w-0">
+              <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                新留言手機通知
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-600 dark:text-slate-300">
+                {notificationsEnabled
+                  ? '已啟用：隊友發新留言並同步到時會跳手機通知'
+                  : notificationStatus === 'ios-needs-install'
+                    ? 'iPhone 請先按「分享 → 加入主畫面」後開啟通知'
+                    : notificationStatus === 'denied'
+                      ? '瀏覽器已封鎖通知，請至手機設定重新開啟'
+                      : '開啟後有隊友新留言時將自動跳提醒與紅點'}
+              </div>
             </div>
-            <p className="mt-[2px] ui-sub">
-              {notificationsEnabled
-                ? '已開啟，有新留言會跳提醒'
-                : notificationStatus === 'ios-needs-install'
-                  ? 'iPhone 請先加入主畫面後再開啟'
-                  : notificationStatus === 'denied'
-                    ? '瀏覽器已封鎖通知，請到手機設定開啟'
-                    : '尚未開啟'}
-            </p>
           </div>
 
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center gap-1.5">
             {notificationsEnabled ? (
               <>
                 <button
                   type="button"
                   onClick={() => void sendTestNotification()}
-                  className="ui-btn-secondary"
+                  className="btn-secondary py-1.5 px-2.5 text-xs"
                 >
                   測試
                 </button>
                 <button
                   type="button"
                   onClick={disableNotifications}
-                  className="ui-btn-text -mr-2 text-slate-600 dark:text-slate-400"
+                  className="rounded-xl border border-slate-300 dark:border-slate-600 p-2 text-slate-500 hover:text-rose-600"
+                  title="關閉通知"
+                  aria-label="關閉通知"
                 >
-                  關閉
+                  <BellOff className="h-4 w-4" />
                 </button>
               </>
             ) : (
               <button
                 type="button"
                 onClick={() => void enableNotifications()}
-                className="ui-btn-primary"
+                className="btn-primary py-2 px-3 text-xs"
               >
                 開啟通知
               </button>
             )}
           </div>
         </div>
+
+        <button
+          type="button"
+          onClick={() => setShowNotifyHelp((v) => !v)}
+          className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 dark:text-sky-300 hover:underline"
+        >
+          <Info className="h-3.5 w-3.5" />
+          {showNotifyHelp ? '隱藏手機通知說明' : '手機通知與背景運作說明（iOS / Android）'}
+        </button>
+
+        {showNotifyHelp && (
+          <div className="readonly-surface p-3 text-xs text-slate-600 dark:text-slate-300 space-y-1.5 leading-relaxed">
+            <p>
+              • <strong>省電輕量輪詢</strong>：開啟 App 期間會每 45 秒先發送不到 100 bytes 的變更檢查，有新留言才拉取資料並觸發系統通知與紅點。
+            </p>
+            <p>
+              • <strong>iPhone（iOS 16.4+）</strong>：請先用 Safari 開啟本站，點下方分享圖示 →「<strong>加入主畫面</strong>」，從桌面圖示開啟後即可授權系統通知。
+            </p>
+            <p>
+              • <strong>關 App 鎖屏也能 100% 收到推播（進階選用）</strong>：GAS 後端已內建免費推播串接！只需在 Apps Script「專案設定 → 指令碼屬性」填入 <code>NTFY_TOPIC</code>（搭配免費 ntfy App）、<code>TELEGRAM_BOT_TOKEN + TELEGRAM_CHAT_ID</code> 或 <code>LINE_CHANNEL_ACCESS_TOKEN + LINE_TO_ID</code>，並手動執行一次 <code>testPushWebhook()</code> 授權即可！
+            </p>
+          </div>
+        )}
       </section>
 
-      {/* 2. 發布留言 */}
-      <section className="ui-card p-4 space-y-4">
+      {/* 2. 發布留言表單（支援文字 + 壓縮圖片張貼） */}
+      <section className="editable-surface p-3.5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <button
-            type="button"
-            onClick={openIdentityPicker}
-            className="-ml-2 inline-flex min-h-[48px] items-center gap-2 px-2 text-sm font-semibold text-slate-900 dark:text-slate-50"
-          >
-            <span className="ui-sub">發言人：</span>
-            <span>{myMemberId ? shortName(myMemberId) : '點此選擇身分'}</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+            <span className="whitespace-nowrap">發言身分：</span>
+            {myMemberId ? (
+              <button type="button" onClick={openIdentityPicker} className="active:scale-95">
+                <MemberBadge
+                  memberId={myMemberId}
+                  members={members}
+                  vehicles={vehicles}
+                  showCarName
+                />
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={openIdentityPicker}
+                className="rounded-full bg-amber-100 dark:bg-amber-900/60 px-2.5 py-0.5 text-xs font-extrabold text-amber-900 dark:text-amber-200"
+              >
+                請先點此選擇身分
+              </button>
+            )}
+          </div>
 
           <button
             type="button"
             onClick={() => void syncNow()}
             disabled={syncState === 'syncing'}
-            className="ui-btn-text -mr-2"
+            className="inline-flex min-h-[44px] shrink-0 whitespace-nowrap items-center gap-1 text-xs font-bold text-sky-700 dark:text-sky-300"
           >
-            <RefreshCw
-              className={`h-4 w-4 ${syncState === 'syncing' ? 'animate-spin' : ''}`}
-              aria-hidden="true"
-            />
-            <span>檢查新留言</span>
+            <RefreshCw className={`h-3.5 w-3.5 ${syncState === 'syncing' ? 'animate-spin' : ''}`} />
+            檢查新留言
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-3">
-          {/* 類別選擇（自動換行，確保目前選項永遠可見） */}
+        <form onSubmit={handleSubmit} className="space-y-2.5">
+          {/* 類別快選（可自動換行，確保目前選項永遠可見不被擠出畫面外） */}
           <div className="flex flex-wrap gap-2">
             {CATEGORIES.map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
-                className={category === cat ? 'ui-pill-active' : 'ui-pill'}
+                className={`min-h-[44px] rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-all ${
+                  category === cat
+                    ? 'bg-slate-900 text-white dark:bg-sky-400 dark:text-slate-950 ring-2 ring-sky-500/40'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
+                }`}
               >
                 {cat}
               </button>
             ))}
           </div>
 
-          {/* 定位打卡快填 */}
-          <div className="space-y-2">
-            <div className="flex items-center gap-2 ui-sub">
-              <span>帶入座標快速回報</span>
-              {locatingGps && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+          {/* GPS 衛星座標一鍵打卡回報（離線可用） */}
+          <div className="space-y-1">
+            <div className="flex items-center gap-1 text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
+              <Navigation className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+              <span>GPS 座標快速打卡（無網路也可抓衛星座標與海拔）</span>
+              {locatingGps && <Loader2 className="h-3 w-3 animate-spin text-sky-600" />}
             </div>
-            <div className="flex flex-wrap gap-2">
+            <div className="flex flex-wrap gap-1.5 pb-0.5">
               {GPS_CHECKIN_PRESETS.map((preset) => (
                 <button
                   key={preset.label}
                   type="button"
                   disabled={locatingGps}
                   onClick={() => handleGpsQuickFill(preset.text)}
-                  className={`inline-flex min-h-[38px] items-center justify-center rounded-lg border px-3 py-1.5 text-sm font-semibold transition-colors disabled:opacity-50 ${preset.colorClass}`}
+                  className={`min-h-[40px] rounded-xl border-2 px-3 py-1.5 text-xs font-extrabold active:scale-95 disabled:opacity-60 ${preset.btnClass}`}
                 >
                   {preset.label}
                 </button>
@@ -338,33 +406,33 @@ export function MessageBoardTab() {
             rows={2}
             value={content}
             onChange={(e) => setContent(e.target.value)}
-            placeholder="輸入集合回報、雪況或隊伍公告"
-            className="ui-input resize-none"
+            placeholder="輸入集合回報、雪況照片說明、裝備異動或隊伍公告（離線也能先發）..."
+            className="input-field text-sm resize-none"
           />
 
+          {/* 圖片預覽區 */}
           {imageDataUrl && (
-            <div className="space-y-2 border-t border-slate-200 dark:border-slate-800 pt-3">
+            <div className="relative rounded-xl border-2 border-sky-300 dark:border-sky-700 bg-slate-50 dark:bg-slate-950 p-2">
               <img
                 src={imageDataUrl}
                 alt="待發送照片預覽"
-                className="max-h-48 w-full rounded-lg object-contain bg-slate-100 dark:bg-slate-950"
+                className="max-h-52 w-full rounded-lg object-contain bg-slate-100 dark:bg-slate-900"
               />
-              <div className="flex items-center justify-between gap-2">
-                <span className="ui-sub">{imageInfo}</span>
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
+                <span>{imageInfo}</span>
                 <button
                   type="button"
-                  onClick={() => {
-                    setImageDataUrl('');
-                    setImageInfo('');
-                  }}
-                  className="ui-btn-danger-text -mr-2"
+                  onClick={clearAttachedImage}
+                  className="inline-flex items-center gap-1 rounded-lg bg-rose-100 dark:bg-rose-950/60 px-2 py-1 text-rose-700 dark:text-rose-300 font-extrabold"
                 >
+                  <X className="h-3.5 w-3.5" />
                   移除圖片
                 </button>
               </div>
             </div>
           )}
 
+          {/* 隱藏檔案選擇器（手機可選相簿或拍照） */}
           <input
             ref={fileInputRef}
             type="file"
@@ -374,33 +442,34 @@ export function MessageBoardTab() {
           />
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 disabled={compressing}
                 onClick={() => fileInputRef.current?.click()}
-                className="ui-btn-secondary"
+                className="btn-secondary py-2 px-3 text-xs"
               >
                 {compressing ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    <span>壓縮中</span>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    壓縮中...
                   </>
                 ) : (
                   <>
-                    <ImagePlus className="h-4 w-4" aria-hidden="true" />
-                    <span>{imageDataUrl ? '換圖片' : '附圖片'}</span>
+                    <ImagePlus className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                    {imageDataUrl ? '更換圖片' : '張貼圖片'}
                   </>
                 )}
               </button>
 
-              <label className="inline-flex min-h-[48px] items-center gap-2 text-sm text-slate-800 dark:text-slate-200 cursor-pointer">
+              <label className="inline-flex items-center gap-1 text-xs font-bold text-slate-600 dark:text-slate-300 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={pinNew}
                   onChange={(e) => setPinNew(e.target.checked)}
-                  className="h-5 w-5 accent-slate-900 dark:accent-sky-400"
+                  className="h-4 w-4 accent-amber-500"
                 />
+                <Pin className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
                 <span>置頂</span>
               </label>
             </div>
@@ -408,20 +477,25 @@ export function MessageBoardTab() {
             <button
               type="submit"
               disabled={compressing || (!content.trim() && !imageDataUrl)}
-              className="ui-btn-primary"
+              className="btn-primary py-2.5 px-4 text-sm"
             >
+              <Send className="h-4 w-4" />
               發送留言
             </button>
           </div>
         </form>
       </section>
 
-      {/* 3. 分類篩選 */}
-      <div className="flex flex-wrap gap-2">
+      {/* 3. 分類篩選列（自動換行，確保目前選項永遠清晰可見） */}
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setFilterCat('ALL')}
-          className={filterCat === 'ALL' ? 'ui-pill-active' : 'ui-pill'}
+          className={`min-h-[44px] rounded-full px-3.5 py-1.5 text-xs font-extrabold ${
+            filterCat === 'ALL'
+              ? 'bg-slate-900 text-white dark:bg-sky-400 dark:text-slate-950'
+              : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+          }`}
         >
           全部 ({messages.length})
         </button>
@@ -432,100 +506,117 @@ export function MessageBoardTab() {
               key={cat}
               type="button"
               onClick={() => setFilterCat(cat)}
-              className={filterCat === cat ? 'ui-pill-active' : 'ui-pill'}
+              className={`min-h-[44px] rounded-full px-3.5 py-1.5 text-xs font-extrabold ${
+                filterCat === cat
+                  ? 'bg-slate-900 text-white dark:bg-sky-400 dark:text-slate-950'
+                  : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+              }`}
             >
-              {cat}
-              {cnt > 0 ? ` (${cnt})` : ''}
+              {cat} {cnt > 0 ? `(${cnt})` : ''}
             </button>
           );
         })}
       </div>
 
       {/* 4. 留言清單 */}
-      <section className="ui-card ui-divider">
+      <div className="space-y-2.5">
         {sortedMessages.length === 0 ? (
-          <p className="p-4 ui-body text-slate-600 dark:text-slate-400">
-            目前還沒有留言。
-          </p>
+          <div className="readonly-surface p-8 text-center space-y-2">
+            <MessageSquareText className="mx-auto h-8 w-8 text-slate-600 dark:text-slate-300" />
+            <p className="text-sm font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
+              目前還沒有留言，發一則行前提醒或照片給大家吧！
+            </p>
+          </div>
         ) : (
           sortedMessages.map((msg) => {
             const isMine = msg.發布者ID === myMemberId;
-            const author = members.find((m) => m.人員ID === msg.發布者ID);
-            const car = vehicles.find((v) => v.車輛ID === author?.搭乘車輛ID);
-            const palette = getCarPalette(car?.色系標籤);
-            const coords = extractGpsCoords(msg.內容 || '');
-
             return (
               <article
                 key={msg.留言ID}
-                className={`p-4 space-y-2 ${
-                  msg.置頂 ? 'bg-slate-50/90 dark:bg-slate-800/40' : ''
+                className={`rounded-2xl border-2 p-3.5 space-y-2.5 shadow-sm ${
+                  msg.置頂
+                    ? 'border-amber-400 dark:border-amber-600 bg-amber-50/70 dark:bg-amber-950/25'
+                    : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
                 }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span
-                        aria-hidden="true"
-                        className="h-2 w-2 rounded-full shrink-0"
-                        style={{ backgroundColor: palette.swatchHex }}
-                      />
-                      <span className="ui-item">{shortName(msg.發布者ID)}</span>
-                    </div>
-                    <div className="mt-[2px] ui-sub">
-                      {[msg.置頂 ? '置頂' : '', msg.類別 || '一般', formatMsgTime(msg.時間)]
-                        .filter(Boolean)
-                        .join(' · ')}
-                    </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {msg.置頂 && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-700 dark:bg-amber-400 px-2.5 py-0.5 text-xs font-extrabold text-white dark:text-slate-950">
+                        <Pin className="h-3 w-3" />
+                        置頂
+                      </span>
+                    )}
+                    <MemberBadge
+                      memberId={msg.發布者ID}
+                      members={members}
+                      vehicles={vehicles}
+                      showCarName
+                    />
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
+                        CATEGORY_STYLE[msg.類別] || CATEGORY_STYLE['一般']
+                      }`}
+                    >
+                      {msg.類別 || '一般'}
+                    </span>
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                      {formatMsgTime(msg.時間)}
+                    </span>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1 -mr-2 -mt-2">
+                  <div className="flex shrink-0 items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => togglePin(msg)}
-                      className={`flex h-12 w-12 items-center justify-center rounded-lg ${
-                        msg.置頂
-                          ? 'text-sky-700 dark:text-sky-400'
-                          : 'text-slate-500 dark:text-slate-400'
-                      }`}
+                      className="icon-btn text-slate-700 dark:text-slate-200"
+                      title={msg.置頂 ? '取消置頂' : '置頂留言'}
                       aria-label={msg.置頂 ? '取消置頂' : '置頂留言'}
                     >
-                      <Pin className="h-4 w-4" aria-hidden="true" />
+                      {msg.置頂 ? (
+                        <PinOff className="h-4 w-4 text-amber-700 dark:text-amber-400" />
+                      ) : (
+                        <Pin className="h-4 w-4" />
+                      )}
                     </button>
                     {isMine && (
                       <button
                         type="button"
                         onClick={() => deleteMessage(msg)}
-                        className="flex h-12 w-12 items-center justify-center rounded-lg text-rose-700 dark:text-rose-400"
+                        className="icon-btn text-rose-700 dark:text-rose-400"
+                        title="刪除自己的留言"
                         aria-label="刪除留言"
                       >
-                        <Trash2 className="h-4 w-4" aria-hidden="true" />
+                        <Trash2 className="h-4 w-4" />
                       </button>
                     )}
                   </div>
                 </div>
 
                 {msg.內容 && (
-                  <p className="whitespace-pre-wrap break-words ui-body">{msg.內容}</p>
+                  <p className="whitespace-pre-wrap break-words text-sm font-medium leading-relaxed text-slate-900 dark:text-slate-100">
+                    {msg.內容}
+                  </p>
                 )}
 
-                {coords && (
-                  <div>
+                {/* 若留言內含 GPS 座標，自動顯示地圖開啟按鈕 */}
+                {(() => {
+                  const coords = extractGpsCoords(msg.內容 || '');
+                  if (!coords) return null;
+                  return (
                     <a
                       href={`https://maps.google.com/?q=${coords.lat},${coords.lng}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="ui-btn-text -ml-2"
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 text-xs font-extrabold text-emerald-800 dark:text-emerald-200"
                     >
-                      <MapPin className="h-4 w-4" aria-hidden="true" />
-                      <span>
-                        在地圖查看座標（{coords.lat}, {coords.lng}）
-                      </span>
+                      <MapPin className="h-3.5 w-3.5" />
+                      在地圖檢視打卡座標 ({coords.lat}, {coords.lng})
                     </a>
-                  </div>
-                )}
+                  );
+                })()}
 
-                {/* 附加圖片（懶載入並快取離線可看） */}
+                {/* 附加圖片（完整同步不重複下載，點開才懶載入並寫入 IndexedDB，載入後離線仍可看） */}
                 {msg.圖片 && (() => {
                   const resolvedImg =
                     msg.圖片 === LAZY_MEDIA_SENTINEL
@@ -537,7 +628,7 @@ export function MessageBoardTab() {
                       <button
                         type="button"
                         onClick={() => setLightboxImage(resolvedImg)}
-                        className="block w-full overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950"
+                        className="block w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 active:opacity-90"
                       >
                         <img
                           src={resolvedImg}
@@ -553,15 +644,18 @@ export function MessageBoardTab() {
                       type="button"
                       disabled={isLoadingThis}
                       onClick={() => void handleLoadLazyMessageImage(msg)}
-                      className="ui-btn-secondary w-full"
+                      className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-sky-400 dark:border-sky-600 bg-sky-50/70 dark:bg-sky-950/30 px-4 py-3 text-xs font-extrabold text-sky-900 dark:text-sky-200 active:scale-[0.99] disabled:opacity-60"
                     >
                       {isLoadingThis ? (
                         <>
-                          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                          <span>載入照片中</span>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>正在下載照片並快取至本機...</span>
                         </>
                       ) : (
-                        <span>載入留言照片（下載後離線可看）</span>
+                        <>
+                          <ImageIcon className="h-4 w-4" />
+                          <span>點擊載入留言照片（載入後離線仍可看）</span>
+                        </>
                       )}
                     </button>
                   );
@@ -570,9 +664,9 @@ export function MessageBoardTab() {
             );
           })
         )}
-      </section>
+      </div>
 
-      {/* 全螢幕圖片燈箱 */}
+      {/* 全螢幕圖片預覽燈箱（透過 Portal 並支援安卓返回鍵關閉） */}
       <ModalPortal
         isOpen={Boolean(lightboxImage)}
         onClose={() => setLightboxImage(null)}
@@ -583,16 +677,16 @@ export function MessageBoardTab() {
             <button
               type="button"
               onClick={() => setLightboxImage(null)}
-              style={{ top: 'calc(12px + env(safe-area-inset-top))' }}
-              className="fixed right-4 flex h-12 w-12 items-center justify-center rounded-full bg-white/20 text-white"
+              style={{ top: 'calc(0.75rem + env(safe-area-inset-top))' }}
+              className="fixed right-4 flex h-12 w-12 items-center justify-center rounded-full bg-white/25 text-white hover:bg-white/35"
               aria-label="關閉圖片預覽"
             >
-              <X className="h-6 w-6" aria-hidden="true" />
+              <X className="h-6 w-6" />
             </button>
             <img
               src={lightboxImage}
               alt="放大檢視照片"
-              className="max-h-[82dvh] max-w-full rounded-xl object-contain"
+              className="max-h-[82dvh] max-w-full rounded-xl object-contain shadow-2xl"
               onClick={(e) => e.stopPropagation()}
             />
           </>
