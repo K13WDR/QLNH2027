@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   CloudOff,
   HardDrive,
+  Map as MapIcon,
   RefreshCw,
   Snowflake,
   Truck,
@@ -15,6 +16,7 @@ import { useApp } from '../../context/AppContext';
 import { getMeta } from '../../db/idb';
 import type { TabKey } from '../../types/schema';
 import type { CachedWeatherForecast } from '../../utils/sunWeather';
+import { getMemberSnowGearCheck } from '../../utils/todoSummary';
 import { ModalPortal } from '../common/ModalPortal';
 
 interface PreTripCheckModalProps {
@@ -42,6 +44,9 @@ export function PreTripCheckModal({
 
   const [swActive, setSwActive] = useState<boolean>(false);
   const [hasWeatherCache, setHasWeatherCache] = useState<boolean>(false);
+  const tripId = data.行程資訊[0]?.行程ID || 'T01';
+  const gpxStorageKey = `wm_gpx_downloaded_${tripId}`;
+  const [gpxDownloaded, setGpxDownloaded] = useState<boolean>(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -53,41 +58,44 @@ export function PreTripCheckModal({
     void getMeta<CachedWeatherForecast>('weatherForecastCache').then((w) => {
       setHasWeatherCache(Boolean(w && w.fetchedAt));
     });
-  }, [isOpen]);
+    try {
+      setGpxDownloaded(localStorage.getItem(gpxStorageKey) === 'true');
+    } catch {
+      setGpxDownloaded(false);
+    }
+  }, [isOpen, gpxStorageKey]);
+
+  function toggleGpxDownloaded(checked: boolean) {
+    setGpxDownloaded(checked);
+    try {
+      localStorage.setItem(gpxStorageKey, String(checked));
+    } catch {
+      // ignore
+    }
+  }
 
   const members = data.人員;
   const vehicles = data.車輛;
-  const catalog = data.個人裝備目錄;
-  const entries = data.個人裝備填寫;
   const groupGear = data.團體裝備;
 
-  const snowCatalog = useMemo(() => catalog.filter((c) => c.雪季必備), [catalog]);
-
-  // 1. 個人未打包的 ★雪季必備裝備
+  // 1. 個人未打包的 ★雪季必備裝備（沿用 getMemberSnowGearCheck，尊重「不攜帶」標記）
   const activeMemberId = myMemberId || members[0]?.人員ID || '';
   const activeMemberName =
     members.find((m) => m.人員ID === activeMemberId)?.姓名 || '目前隊員';
 
-  const myUnpackedSnow = useMemo(() => {
-    if (!activeMemberId) return [];
-    const packedIds = new Set(
-      entries
-        .filter((e) => e.人員ID === activeMemberId && e.已打包確認)
-        .map((e) => e.目錄ID),
-    );
-    return snowCatalog.filter((c) => !packedIds.has(c.目錄ID));
-  }, [activeMemberId, entries, snowCatalog]);
+  const mySnowCheck = useMemo(
+    () => getMemberSnowGearCheck(activeMemberId, data),
+    [activeMemberId, data],
+  );
+  const myUnpackedSnow = mySnowCheck.unpackedSnowItems;
 
   // 全隊各員必備裝備缺漏概況
   const teamSnowMissing = useMemo(() => {
     return members.map((m) => {
-      const packedIds = new Set(
-        entries.filter((e) => e.人員ID === m.人員ID && e.已打包確認).map((e) => e.目錄ID),
-      );
-      const missingCount = snowCatalog.filter((c) => !packedIds.has(c.目錄ID)).length;
-      return { member: m, missingCount };
+      const check = getMemberSnowGearCheck(m.人員ID, data);
+      return { member: m, missingCount: check.unpackedSnowItems.length };
     });
-  }, [members, entries, snowCatalog]);
+  }, [members, data]);
 
   // 2. 無人負責或未分車的團體公裝
   const unassignedOwnerGear = useMemo(
@@ -125,7 +133,8 @@ export function PreTripCheckModal({
     unassignedOwnerGear.length === 0 &&
     unassignedCarGear.length === 0 &&
     syncQueue.length === 0 &&
-    isOfflineDataReady;
+    isOfflineDataReady &&
+    gpxDownloaded;
 
   function jumpTo(tab: TabKey) {
     onClose();
@@ -184,7 +193,7 @@ export function PreTripCheckModal({
             <div className="flex items-center gap-2">
               <Snowflake className="h-5 w-5 text-sky-700 dark:text-sky-400 shrink-0" />
               <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                {activeMemberName} 未打包雪季必備（{myUnpackedSnow.length} / {snowCatalog.length}）
+                {activeMemberName} 未打包雪季必備（{myUnpackedSnow.length} / {mySnowCheck.requiredSnowTotal}）
               </h3>
             </div>
             <button
@@ -198,7 +207,8 @@ export function PreTripCheckModal({
 
           {myUnpackedSnow.length === 0 ? (
             <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
-              ✓ 所有 {snowCatalog.length} 項雪季必備裝備皆已勾選打包確認！
+              ✓ 所有需攜帶的 {mySnowCheck.requiredSnowTotal} 項雪季必備裝備皆已勾選打包確認！
+              {mySnowCheck.skippedSnowCount > 0 ? `（另標記不帶 ${mySnowCheck.skippedSnowCount} 項）` : ''}
             </div>
           ) : (
             <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
@@ -371,6 +381,37 @@ export function PreTripCheckModal({
               </li>
             )}
           </ul>
+        </section>
+
+        {/* 4. 離線地圖軌跡下載自我確認（本機記憶） */}
+        <section className="rounded-2xl border-2 border-teal-300 dark:border-teal-700 bg-teal-50/50 dark:bg-teal-950/25 p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <MapIcon className="h-5 w-5 text-teal-700 dark:text-teal-400 shrink-0" />
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                離線地圖軌跡確認
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => jumpTo('logs')}
+              className="min-h-[44px] rounded-xl bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-700 px-3 py-1.5 text-xs font-extrabold text-teal-800 dark:text-teal-300"
+            >
+              地圖下載連結
+            </button>
+          </div>
+
+          <label className="flex min-h-[48px] cursor-pointer items-start gap-2.5 rounded-xl bg-white/90 dark:bg-slate-900/80 p-3 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+            <input
+              type="checkbox"
+              checked={gpxDownloaded}
+              onChange={(e) => toggleGpxDownloaded(e.target.checked)}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-teal-700"
+            />
+            <span>
+              我已將本趟 GPX 軌跡下載到手機的離線地圖 App（如魯地圖、Hikingbook、Gaia GPS），入山無訊號也能導航
+            </span>
+          </label>
         </section>
       </div>
     </ModalPortal>

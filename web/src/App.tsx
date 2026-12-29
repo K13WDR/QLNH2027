@@ -1,23 +1,57 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, BellRing, Mountain, RefreshCw, Snowflake, Trash2, X } from 'lucide-react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { AlertTriangle, BellRing, Loader2, Mountain, RefreshCw, Snowflake, Trash2, X } from 'lucide-react';
 import { BottomNav } from './components/layout/BottomNav';
 import { IdentityPickerModal } from './components/layout/IdentityPickerModal';
+import { MyTodoCard } from './components/layout/MyTodoCard';
 import { PasscodeModal } from './components/layout/PasscodeModal';
 import { TopStatusBar } from './components/layout/TopStatusBar';
-import { EmergencyDrawer } from './components/overlays/EmergencyDrawer';
-import { PreTripCheckModal } from './components/overlays/PreTripCheckModal';
-import { TripWeatherModal } from './components/overlays/TripWeatherModal';
-import { GroupGearTab } from './components/tabs/GroupGearTab';
-import { MealsTab } from './components/tabs/MealsTab';
-import { MessageBoardTab } from './components/tabs/MessageBoardTab';
-import { PersonalGearTab } from './components/tabs/PersonalGearTab';
-import { SplitBillTab } from './components/tabs/SplitBillTab';
-import { TripLogTab } from './components/tabs/TripLogTab';
-import { TripTab } from './components/tabs/TripTab';
 import { AppProvider, useApp } from './context/AppContext';
 import { BackNavigationProvider, useBackNavigation } from './context/BackNavigationContext';
 import { useKeyboardOpen } from './hooks/useKeyboardOpen';
 import type { TabKey } from './types/schema';
+
+// 依頁籤與彈窗拆分程式碼，降低首次載入體積
+const TripTab = lazy(() =>
+  import('./components/tabs/TripTab').then((m) => ({ default: m.TripTab })),
+);
+const PersonalGearTab = lazy(() =>
+  import('./components/tabs/PersonalGearTab').then((m) => ({ default: m.PersonalGearTab })),
+);
+const GroupGearTab = lazy(() =>
+  import('./components/tabs/GroupGearTab').then((m) => ({ default: m.GroupGearTab })),
+);
+const MealsTab = lazy(() =>
+  import('./components/tabs/MealsTab').then((m) => ({ default: m.MealsTab })),
+);
+const SplitBillTab = lazy(() =>
+  import('./components/tabs/SplitBillTab').then((m) => ({ default: m.SplitBillTab })),
+);
+const TripLogTab = lazy(() =>
+  import('./components/tabs/TripLogTab').then((m) => ({ default: m.TripLogTab })),
+);
+const MessageBoardTab = lazy(() =>
+  import('./components/tabs/MessageBoardTab').then((m) => ({ default: m.MessageBoardTab })),
+);
+const EmergencyDrawer = lazy(() =>
+  import('./components/overlays/EmergencyDrawer').then((m) => ({ default: m.EmergencyDrawer })),
+);
+const TripWeatherModal = lazy(() =>
+  import('./components/overlays/TripWeatherModal').then((m) => ({ default: m.TripWeatherModal })),
+);
+const PreTripCheckModal = lazy(() =>
+  import('./components/overlays/PreTripCheckModal').then((m) => ({
+    default: m.PreTripCheckModal,
+  })),
+);
+
+function TabLoadingFallback() {
+  return (
+    <div className="flex min-h-[40vh] flex-col items-center justify-center gap-2 text-slate-600 dark:text-slate-300">
+      <Loader2 className="h-7 w-7 animate-spin text-sky-700 dark:text-sky-400" />
+      <span className="text-xs font-bold">載入頁面中...</span>
+    </div>
+  );
+}
 
 function AppShell() {
   const {
@@ -243,13 +277,16 @@ function AppShell() {
       )}
 
       <main className="mx-auto max-w-2xl px-3 py-4">
-        {activeTab === 'trip' && <TripTab />}
-        {activeTab === 'personal' && <PersonalGearTab />}
-        {activeTab === 'group' && <GroupGearTab />}
-        {activeTab === 'meals' && <MealsTab />}
-        {activeTab === 'split' && <SplitBillTab />}
-        {activeTab === 'logs' && <TripLogTab />}
-        {activeTab === 'board' && <MessageBoardTab />}
+        {activeTab === 'trip' && <MyTodoCard onNavigateTab={navigateToTab} />}
+        <Suspense fallback={<TabLoadingFallback />}>
+          {activeTab === 'trip' && <TripTab />}
+          {activeTab === 'personal' && <PersonalGearTab />}
+          {activeTab === 'group' && <GroupGearTab />}
+          {activeTab === 'meals' && <MealsTab />}
+          {activeTab === 'split' && <SplitBillTab />}
+          {activeTab === 'logs' && <TripLogTab />}
+          {activeTab === 'board' && <MessageBoardTab />}
+        </Suspense>
       </main>
 
       {!keyboardOpen && (
@@ -270,14 +307,22 @@ function AppShell() {
       {/* 首次登入或點擊上方姓名時選擇隊員身分（本機記住） */}
       <IdentityPickerModal />
 
-      {/* Stage D 頂部入口功能彈窗（皆使用 ModalPortal 支援安卓返回鍵與離線開啟） */}
-      <EmergencyDrawer isOpen={emergencyOpen} onClose={() => setEmergencyOpen(false)} />
-      <TripWeatherModal isOpen={weatherOpen} onClose={() => setWeatherOpen(false)} />
-      <PreTripCheckModal
-        isOpen={preTripOpen}
-        onClose={() => setPreTripOpen(false)}
-        onNavigateTab={navigateToTab}
-      />
+      {/* Stage D 頂部入口功能彈窗（按需懶載入，皆使用 ModalPortal 支援安卓返回鍵與離線開啟） */}
+      <Suspense fallback={null}>
+        {emergencyOpen && (
+          <EmergencyDrawer isOpen={emergencyOpen} onClose={() => setEmergencyOpen(false)} />
+        )}
+        {weatherOpen && (
+          <TripWeatherModal isOpen={weatherOpen} onClose={() => setWeatherOpen(false)} />
+        )}
+        {preTripOpen && (
+          <PreTripCheckModal
+            isOpen={preTripOpen}
+            onClose={() => setPreTripOpen(false)}
+            onNavigateTab={navigateToTab}
+          />
+        )}
+      </Suspense>
 
       {/* 輕量浮動 Toast 提示（避開底部導覽列與 iPhone Home Indicator） */}
       {toastMessage && (

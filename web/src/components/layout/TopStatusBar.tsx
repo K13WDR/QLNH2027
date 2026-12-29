@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import {
+  AlertTriangle,
   ClipboardCheck,
   Cloud,
   CloudOff,
@@ -21,6 +23,24 @@ interface TopStatusBarProps {
   onOpenEmergency: () => void;
   onOpenWeather: () => void;
   onOpenPreTrip: () => void;
+}
+
+function formatRelativeSyncTime(iso: string | null, nowMs: number): {
+  label: string;
+  isStale: boolean;
+} {
+  if (!iso) return { label: '尚未與試算表同步', isStale: false };
+  const t = new Date(iso).getTime();
+  if (isNaN(t)) return { label: '尚未與試算表同步', isStale: false };
+  const diffMs = Math.max(0, nowMs - t);
+  const mins = Math.floor(diffMs / 60000);
+  const isStale = diffMs >= 2 * 60 * 60 * 1000; // 超過 2 小時顯示警示色
+  if (mins < 1) return { label: '最後同步：剛剛', isStale: false };
+  if (mins < 60) return { label: `最後同步：${mins} 分鐘前`, isStale: false };
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return { label: `最後同步：${hours} 小時前`, isStale };
+  const days = Math.floor(hours / 24);
+  return { label: `最後同步：${days} 天前`, isStale: true };
 }
 
 export function TopStatusBar({
@@ -47,13 +67,14 @@ export function TopStatusBar({
     openIdentityPicker,
   } = useApp();
 
+  const [nowMs, setNowMs] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMs(Date.now()), 30000);
+    return () => window.clearInterval(id);
+  }, []);
+
   const pendingCount = syncQueue.length;
-  const formattedTime = lastSyncedAt
-    ? new Date(lastSyncedAt).toLocaleTimeString('zh-TW', {
-        hour: '2-digit',
-        minute: '2-digit',
-      })
-    : null;
+  const syncAge = formatRelativeSyncTime(lastSyncedAt, nowMs);
 
   const me = data.人員.find((m) => m.人員ID === myMemberId);
   const myCar = data.車輛.find((v) => v.車輛ID === me?.搭乘車輛ID);
@@ -166,10 +187,13 @@ export function TopStatusBar({
           <span className="font-semibold">
             {syncError ? (
               <span className="font-bold text-rose-700 dark:text-rose-300">{syncError}</span>
-            ) : formattedTime ? (
-              `上次同步 ${formattedTime}`
+            ) : syncAge.isStale ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 dark:bg-amber-950/90 px-2 py-0.5 text-xs font-extrabold text-amber-950 dark:text-amber-200">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700 dark:text-amber-400" />
+                {syncAge.label}
+              </span>
             ) : (
-              '離線優先就緒'
+              syncAge.label
             )}
           </span>
         </div>

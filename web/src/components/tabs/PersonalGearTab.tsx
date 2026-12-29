@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Ban,
   Check,
   ChevronDown,
   ChevronUp,
@@ -17,7 +18,16 @@ import type { PersonalGearCatalogItem, PersonalGearEntry } from '../../types/sch
 import { calculateMemberWeightBreakdown } from '../../utils/weight';
 import { MemberBadge } from '../layout/MemberBadge';
 
-type FilterMode = 'all' | 'snow' | 'unpacked';
+type FilterMode = 'all' | 'snow' | 'unpacked' | 'skipped';
+
+type PersonalGearField =
+  | '主裝備'
+  | '備用裝備'
+  | '已打包確認'
+  | '備註'
+  | '主裝備重量g'
+  | '備用裝備重量g'
+  | '不攜帶';
 
 interface GearRowEditorProps {
   item: PersonalGearCatalogItem;
@@ -25,7 +35,7 @@ interface GearRowEditorProps {
   memberId: string;
   onSaveField: (
     catalogId: string,
-    field: '主裝備' | '備用裝備' | '已打包確認' | '備註' | '主裝備重量g' | '備用裝備重量g',
+    field: PersonalGearField,
     value: string | boolean | number,
   ) => void;
 }
@@ -80,11 +90,14 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
     };
   }, []);
 
-  const packed = Boolean(entry?.已打包確認);
-  const rowTotalWeightG =
-    Math.max(0, Number(primaryWeightText) || 0) +
-    Math.max(0, Number(backupWeightText) || 0);
-  const hasSummary = Boolean(primaryText.trim() || backupText.trim() || rowTotalWeightG > 0);
+  const packed = Boolean(entry?.已打包確認) && !entry?.不攜帶;
+  const skipped = Boolean(entry?.不攜帶);
+  const rowTotalWeightG = skipped
+    ? 0
+    : Math.max(0, Number(primaryWeightText) || 0) +
+      Math.max(0, Number(backupWeightText) || 0);
+  const hasSummary =
+    !skipped && Boolean(primaryText.trim() || backupText.trim() || rowTotalWeightG > 0);
 
   function scheduleSave(
     timerRef: React.MutableRefObject<number | null>,
@@ -115,31 +128,44 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
   return (
     <div
       className={`rounded-xl border-2 transition-colors ${
-        packed
-          ? 'border-emerald-500/80 dark:border-emerald-600/80 bg-emerald-50/50 dark:bg-emerald-950/25'
-          : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
+        skipped
+          ? 'border-dashed border-slate-300 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-900/50 opacity-80'
+          : packed
+            ? 'border-emerald-500/80 dark:border-emerald-600/80 bg-emerald-50/50 dark:bg-emerald-950/25'
+            : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
       }`}
     >
-      {/* 預設收合列：點擊左側展開填寫型號／克重／備註，右側大按鈕一鍵打勾已打包 */}
-      <div className="flex items-center justify-between gap-2 p-2.5">
+      {/* 預設收合列：點擊左側展開填寫型號／克重／備註，右側提供「不帶」與「已打包」一鍵按鈕 */}
+      <div className="flex items-center justify-between gap-1.5 p-2.5">
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
-          className="flex min-h-[48px] min-w-0 flex-1 items-center justify-between gap-2 rounded-lg px-1.5 py-1 text-left active:bg-slate-100/80 dark:active:bg-slate-800/70"
+          className="flex min-h-[48px] min-w-0 flex-1 items-center justify-between gap-1.5 rounded-lg px-1.5 py-1 text-left active:bg-slate-100/80 dark:active:bg-slate-800/70"
         >
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
               <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
                 {item.目錄ID}
               </span>
-              <h4 className="text-sm font-extrabold text-slate-900 dark:text-white leading-snug break-words">
+              <h4
+                className={`text-sm font-extrabold leading-snug break-words ${
+                  skipped
+                    ? 'line-through text-slate-500 dark:text-slate-400'
+                    : 'text-slate-900 dark:text-white'
+                }`}
+              >
                 {item.裝備項目}
               </h4>
-              {item.雪季必備 && (
+              {item.雪季必備 && !skipped && (
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 dark:bg-sky-900/70 px-2 py-0.5 text-xs font-extrabold text-sky-900 dark:text-sky-200">
                   <Snowflake className="h-3 w-3" />
                   必備
+                </span>
+              )}
+              {skipped && (
+                <span className="inline-flex items-center gap-0.5 rounded-full bg-slate-200 dark:bg-slate-700 px-2 py-0.5 text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                  不攜帶
                 </span>
               )}
             </div>
@@ -163,11 +189,27 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
           )}
         </button>
 
+        {/* 一鍵切換「不帶」按鈕（≥ 48px 高度） */}
+        <button
+          type="button"
+          onClick={() => onSaveField(item.目錄ID, '不攜帶', !skipped)}
+          className={`flex min-h-[48px] shrink-0 items-center justify-center gap-1 rounded-xl border-2 px-2.5 py-2 text-xs font-extrabold transition-all active:scale-95 ${
+            skipped
+              ? 'border-slate-700 bg-slate-700 text-white dark:border-slate-300 dark:bg-slate-300 dark:text-slate-950'
+              : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+          }`}
+          aria-pressed={skipped}
+          title={skipped ? '改回要攜帶' : '標記此項不攜帶'}
+        >
+          <Ban className="h-3.5 w-3.5 shrink-0" />
+          <span>不帶</span>
+        </button>
+
         {/* 大觸控核取按鈕（≥ 48×48px，高對比 ≥ 4.5:1） */}
         <button
           type="button"
           onClick={() => onSaveField(item.目錄ID, '已打包確認', !packed)}
-          className={`flex min-h-[48px] min-w-[84px] shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 px-3 py-2 text-xs font-extrabold transition-all active:scale-95 ${
+          className={`flex min-h-[48px] min-w-[78px] shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 px-2.5 py-2 text-xs font-extrabold transition-all active:scale-95 ${
             packed
               ? 'border-emerald-700 bg-emerald-700 text-white dark:border-emerald-400 dark:bg-emerald-400 dark:text-slate-950 shadow-sm'
               : 'border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
@@ -389,17 +431,23 @@ export function PersonalGearTab() {
   const activeVehicle = vehicles.find((v) => v.車輛ID === activeMember?.搭乘車輛ID);
   const activePalette = getCarPalette(activeVehicle?.色系標籤);
 
-  // 計算當前隊員完成度與負重估算（與公裝頁共用 calculateMemberWeightBreakdown：主裝 + 備用 + 公裝 + 餐食）
+  // 計算當前隊員完成度與負重估算（以實際要攜帶的項目為分母，標記「不攜帶」不計入未打包與重量）
   const stats = useMemo(() => {
     let packedAll = 0;
+    let skippedAll = 0;
     let filledAll = 0;
     let snowTotal = 0;
     let snowPacked = 0;
 
     for (const item of catalog) {
       const entry = entryLookup.get(`${selectedMemberId}__${item.目錄ID}`);
-      const isPacked = Boolean(entry?.已打包確認);
-      const isFilled = Boolean(entry?.主裝備?.trim() || entry?.備用裝備?.trim());
+      const isSkipped = Boolean(entry?.不攜帶);
+      const isPacked = !isSkipped && Boolean(entry?.已打包確認);
+      const isFilled = !isSkipped && Boolean(entry?.主裝備?.trim() || entry?.備用裝備?.trim());
+      if (isSkipped) {
+        skippedAll++;
+        continue;
+      }
       if (isPacked) packedAll++;
       if (isFilled) filledAll++;
       if (item.雪季必備) {
@@ -407,6 +455,8 @@ export function PersonalGearTab() {
         if (isPacked) snowPacked++;
       }
     }
+
+    const needTotal = catalog.length - skippedAll;
 
     const weight = calculateMemberWeightBreakdown(
       selectedMemberId,
@@ -417,6 +467,8 @@ export function PersonalGearTab() {
 
     return {
       total: catalog.length,
+      needTotal,
+      skippedAll,
       packedAll,
       filledAll,
       snowTotal,
@@ -436,8 +488,10 @@ export function PersonalGearTab() {
 
     for (const item of catalog) {
       const entry = entryLookup.get(`${selectedMemberId}__${item.目錄ID}`);
-      if (filterMode === 'snow' && !item.雪季必備) continue;
-      if (filterMode === 'unpacked' && entry?.已打包確認) continue;
+      const isSkipped = Boolean(entry?.不攜帶);
+      if (filterMode === 'snow' && (!item.雪季必備 || isSkipped)) continue;
+      if (filterMode === 'unpacked' && (entry?.已打包確認 || isSkipped)) continue;
+      if (filterMode === 'skipped' && !isSkipped) continue;
       if (keyword) {
         const hay = `${item.目錄ID} ${item.分類} ${item.裝備項目} ${item.預設規格備註} ${entry?.主裝備 || ''} ${entry?.備用裝備 || ''}`.toLowerCase();
         if (!hay.includes(keyword)) continue;
@@ -452,28 +506,35 @@ export function PersonalGearTab() {
 
   function handleSaveField(
     catalogId: string,
-    field: '主裝備' | '備用裝備' | '已打包確認' | '備註' | '主裝備重量g' | '備用裝備重量g',
+    field: PersonalGearField,
     value: string | boolean | number,
   ) {
     if (!selectedMemberId) return;
     const existing = entryLookup.get(`${selectedMemberId}__${catalogId}`);
     const recordId = existing?.紀錄ID || `${selectedMemberId}_${catalogId}`;
 
-    // 若原本不存在則送出人員ID + 目錄ID + 本次修改欄位（upsert）；已存在則只 patch 單一欄位
+    // 「不攜帶」與「已打包確認」互斥：標記不帶時清除已打包；標記已打包時清除不攜帶
+    const patch: Record<string, unknown> = { [field]: value };
+    if (field === '不攜帶' && value === true) {
+      patch.已打包確認 = false;
+    } else if (field === '已打包確認' && value === true) {
+      patch.不攜帶 = false;
+    }
+
+    // 若原本不存在則送出人員ID + 目錄ID + 本次修改欄位（upsert）；已存在則只 patch 變更欄位
     if (existing) {
-      mutateRecord('個人裝備填寫', 'patch', recordId, {
-        [field]: value,
-      });
+      mutateRecord('個人裝備填寫', 'patch', recordId, patch);
     } else {
       mutateRecord('個人裝備填寫', 'upsert', recordId, {
         人員ID: selectedMemberId,
         目錄ID: catalogId,
         主裝備: field === '主裝備' ? value : '',
         備用裝備: field === '備用裝備' ? value : '',
-        已打包確認: field === '已打包確認' ? value : false,
+        已打包確認: Boolean(patch.已打包確認 ?? false),
         備註: field === '備註' ? value : '',
         主裝備重量g: field === '主裝備重量g' ? Number(value) || 0 : 0,
         備用裝備重量g: field === '備用裝備重量g' ? Number(value) || 0 : 0,
+        不攜帶: Boolean(patch.不攜帶 ?? false),
       });
     }
   }
@@ -588,11 +649,12 @@ export function PersonalGearTab() {
               })}
             </div>
 
-            {/* 自動計算唯讀區：打包完成度 */}
+            {/* 打包完成度（依實際攜帶項目計算） */}
             <div className="readonly-surface bg-white/80 dark:bg-slate-950/60 p-3 space-y-2">
-              <div className="flex items-center justify-between text-xs font-extrabold">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-xs font-extrabold">
                 <span className="text-slate-700 dark:text-slate-200">
-                  已打包進度：{stats.packedAll} / {stats.total} 項
+                  已打包：{stats.packedAll} / {stats.needTotal} 項
+                  {stats.skippedAll > 0 ? `（不帶 ${stats.skippedAll}）` : ''}
                 </span>
                 <span className="text-sky-700 dark:text-sky-300">
                   ★ 雪季必備 {stats.snowPacked} / {stats.snowTotal}
@@ -602,14 +664,14 @@ export function PersonalGearTab() {
                 <div
                   className={`h-full rounded-full transition-all duration-300 ${activePalette.progressFill}`}
                   style={{
-                    width: `${stats.total > 0 ? Math.round((stats.packedAll / stats.total) * 100) : 0}%`,
+                    width: `${stats.needTotal > 0 ? Math.round((stats.packedAll / stats.needTotal) * 100) : 100}%`,
                   }}
                 />
               </div>
               <div className="flex justify-between text-xs text-slate-500 dark:text-slate-600 dark:text-slate-300">
-                <span>已填寫裝備名稱：{stats.filledAll} / {stats.total} 項</span>
+                <span>已填寫裝備名稱：{stats.filledAll} / {stats.needTotal} 項</span>
                 <span>
-                  完成率 {stats.total > 0 ? Math.round((stats.packedAll / stats.total) * 100) : 0}%
+                  完成率 {stats.needTotal > 0 ? Math.round((stats.packedAll / stats.needTotal) * 100) : 100}%
                 </span>
               </div>
 
@@ -667,8 +729,11 @@ export function PersonalGearTab() {
               {(
                 [
                   { key: 'all', label: `全部 (${catalog.length})` },
-                  { key: 'snow', label: `★ 僅看雪季必備 (${stats.snowTotal})` },
-                  { key: 'unpacked', label: `未打包 (${stats.total - stats.packedAll})` },
+                  { key: 'snow', label: `★ 雪季必備 (${stats.snowTotal})` },
+                  { key: 'unpacked', label: `未打包 (${stats.needTotal - stats.packedAll})` },
+                  ...(stats.skippedAll > 0
+                    ? [{ key: 'skipped' as const, label: `不攜帶 (${stats.skippedAll})` }]
+                    : []),
                 ] as const
               ).map((btn) => (
                 <button
@@ -708,9 +773,14 @@ export function PersonalGearTab() {
             ) : (
               groupedCatalog.map(([category, items]) => {
                 const isCollapsed = Boolean(collapsedCategories[category]);
-                const packedInCat = items.filter(
-                  (it) => entryLookup.get(`${selectedMemberId}__${it.目錄ID}`)?.已打包確認,
+                const packedInCat = items.filter((it) => {
+                  const ent = entryLookup.get(`${selectedMemberId}__${it.目錄ID}`);
+                  return Boolean(ent?.已打包確認) && !ent?.不攜帶;
+                }).length;
+                const skippedInCat = items.filter((it) =>
+                  Boolean(entryLookup.get(`${selectedMemberId}__${it.目錄ID}`)?.不攜帶),
                 ).length;
+                const needInCat = items.length - skippedInCat;
 
                 return (
                   <section
@@ -732,7 +802,8 @@ export function PersonalGearTab() {
                           {category}
                         </span>
                         <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-bold text-slate-600 dark:text-slate-300">
-                          {packedInCat} / {items.length}
+                          {packedInCat} / {needInCat}
+                          {skippedInCat > 0 ? ` · 不帶 ${skippedInCat}` : ''}
                         </span>
                       </div>
                       {isCollapsed ? (
@@ -857,19 +928,22 @@ export function PersonalGearTab() {
 
               {members.map((m) => {
                 const entry = entryLookup.get(`${m.人員ID}__${activeLeaderItem.目錄ID}`);
-                const hasPrimary = Boolean(entry?.主裝備?.trim());
-                const hasBackup = Boolean(entry?.備用裝備?.trim());
-                const isPacked = Boolean(entry?.已打包確認);
+                const isSkipped = Boolean(entry?.不攜帶);
+                const hasPrimary = !isSkipped && Boolean(entry?.主裝備?.trim());
+                const hasBackup = !isSkipped && Boolean(entry?.備用裝備?.trim());
+                const isPacked = !isSkipped && Boolean(entry?.已打包確認);
 
                 return (
                   <div
                     key={m.人員ID}
                     className={`rounded-2xl border-2 p-3.5 ${
-                      !hasPrimary
-                        ? 'border-amber-300 dark:border-amber-700 bg-amber-50/40 dark:bg-amber-950/20'
-                        : isPacked
-                          ? 'border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900'
-                          : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
+                      isSkipped
+                        ? 'border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-900/60'
+                        : !hasPrimary
+                          ? 'border-amber-300 dark:border-amber-700 bg-amber-50/40 dark:bg-amber-950/20'
+                          : isPacked
+                            ? 'border-emerald-300 dark:border-emerald-700 bg-white dark:bg-slate-900'
+                            : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -882,12 +956,14 @@ export function PersonalGearTab() {
                       />
                       <span
                         className={`rounded-full px-2.5 py-1 text-xs font-extrabold ${
-                          isPacked
-                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300'
-                            : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                          isSkipped
+                            ? 'bg-slate-200 text-slate-700 dark:bg-slate-700 dark:text-slate-200'
+                            : isPacked
+                              ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300'
+                              : 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300'
                         }`}
                       >
-                        {isPacked ? '✓ 已打包' : '未打包'}
+                        {isSkipped ? '不攜帶' : isPacked ? '✓ 已打包' : '未打包'}
                       </span>
                     </div>
 

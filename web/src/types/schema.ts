@@ -33,6 +33,7 @@ export interface TripInfo {
   留守寬限分鐘?: number; // 逾時寬限分鐘（預設 60）
   平安報備狀態?: SafetyCheckInStatus | string;
   平安報備時間?: string; // ISO
+  平安報備者ID?: string; // 記錄是誰按下平安下山或改回行程中
   留守逾時已通知?: boolean;
   山區地點?: string; // 對應 CWA 台灣山區選單名稱
   山區緯度?: number;
@@ -111,6 +112,7 @@ export interface PersonalGearEntry {
   備註: string;
   主裝備重量g?: number;
   備用裝備重量g?: number;
+  不攜帶?: boolean;
 }
 
 export interface Expense {

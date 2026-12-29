@@ -37,11 +37,11 @@ const LOG_TYPE_META: Record<
   }
 > = {
   離線地圖: {
-    label: '離線地圖載點',
-    shortLabel: '離線地圖',
+    label: '地圖下載連結',
+    shortLabel: '地圖下載連結',
     tagPlaceholder: '例：魯地圖 / GPX / Hikingbook',
-    titlePlaceholder: '例：奇萊南華 GPX 主線離線軌跡',
-    descPlaceholder: '填寫下載步驟、圖資版本、撤退點或水源標記說明...',
+    titlePlaceholder: '例：奇萊南華 GPX 主線軌跡載點',
+    descPlaceholder: '填寫下載步驟、圖資版本、撤退點或水源標記說明（請務必於出發前先下載至手機地圖 App）...',
     urlPlaceholder: 'https://...（Google Drive GPX、魯地圖、健行筆記軌跡等）',
     presetTags: ['GPX 軌跡', '魯地圖', 'Hikingbook', 'Gaia GPS', '離線圖資'],
     badgeClass: 'bg-teal-100 text-teal-900 dark:bg-teal-900/70 dark:text-teal-200',
@@ -275,10 +275,10 @@ export function TripLogTab() {
             <Compass className="h-5 w-5 text-sky-600 dark:text-sky-400" />
             <div>
               <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-                行程記錄、參考文章與離線地圖
+                行程記錄、參考文章與地圖下載連結
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-600 dark:text-slate-300">
-                集中整理每日時間節點、GPX 軌跡載點與行前雪況攻略（離線皆可查閱）
+                集中整理每日時間節點、GPX 軌跡連結與行前雪況攻略（連結請於出發前先下載至離線地圖 App）
               </p>
             </div>
           </div>
@@ -291,7 +291,7 @@ export function TripLogTab() {
             className="flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-teal-300 dark:border-teal-700 bg-teal-50 dark:bg-teal-950/40 px-2 py-2.5 text-xs font-extrabold text-teal-900 dark:text-teal-200 active:scale-95 transition-transform"
           >
             <MapIcon className="h-4 w-4" />
-            <span>+ 離線地圖</span>
+            <span>+ 地圖連結</span>
           </button>
 
           <button
@@ -319,7 +319,7 @@ export function TripLogTab() {
         {(
           [
             { key: 'ALL', label: `全部 (${counts.all})` },
-            { key: '離線地圖', label: `離線地圖 (${counts.離線地圖})` },
+            { key: '離線地圖', label: `地圖下載連結 (${counts.離線地圖})` },
             { key: '參考文章', label: `參考文章 (${counts.參考文章})` },
             { key: '行程記錄', label: `每日紀錄 (${counts.行程記錄})` },
           ] as const
@@ -429,7 +429,7 @@ export function TripLogTab() {
                       {typeKey === '離線地圖' ? (
                         <>
                           <Download className="h-4 w-4" />
-                          開啟／下載離線地圖
+                          前往下載地圖／GPX
                         </>
                       ) : (
                         <>
@@ -519,7 +519,7 @@ export function TripLogTab() {
                           : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200'
                       }`}
                     >
-                      {t}
+                      {LOG_TYPE_META[t].shortLabel}
                     </button>
                   ))}
                 </div>
@@ -572,7 +572,7 @@ export function TripLogTab() {
               <div>
                 <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
                   {draft.類型 === '離線地圖'
-                    ? '離線地圖下載網址（GPX / 魯地圖 / 雲端連結）'
+                    ? '地圖／GPX 下載網址（魯地圖 / 健行筆記 / 雲端連結）'
                     : draft.類型 === '參考文章'
                       ? '參考文章網址'
                       : '相關連結網址（選填）'}

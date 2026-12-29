@@ -24,7 +24,7 @@ export function calculateMemberWeightBreakdown(
   let primaryWeightG = 0;
   let backupWeightG = 0;
   for (const pe of personalEntries) {
-    if (pe.人員ID === memberId) {
+    if (pe.人員ID === memberId && !pe.不攜帶) {
       primaryWeightG += Math.max(0, Number(pe.主裝備重量g) || 0);
       backupWeightG += Math.max(0, Number(pe.備用裝備重量g) || 0);
     }

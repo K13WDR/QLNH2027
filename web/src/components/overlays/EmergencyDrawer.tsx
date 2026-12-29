@@ -45,7 +45,7 @@ function extractFirstPhone(text?: string): string {
 }
 
 export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
-  const { data, isOnline, mutateRecord, showToast } = useApp();
+  const { data, myMemberId, isOnline, mutateRecord, showToast } = useApp();
   const trip = data.行程資訊[0];
   const members = data.人員;
 
@@ -166,9 +166,11 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
 
   function handleMarkSafeDown() {
     if (!trip) return;
+    const reporterName =
+      members.find((m) => m.人員ID === myMemberId)?.姓名 || (myMemberId ? myMemberId : '未選身分隊員');
     if (
       !window.confirm(
-        '確定要回報「全員已平安下山」嗎？\n送出後將停止後端留守逾時自動推播警報。',
+        `確定要以「${reporterName}」身分回報「全員已平安下山」嗎？\n送出後將停止後端留守逾時自動推播警報。`,
       )
     ) {
       return;
@@ -176,12 +178,13 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
     mutateRecord('行程資訊', 'patch', trip.行程ID, {
       平安報備狀態: '已平安下山',
       平安報備時間: new Date().toISOString(),
+      平安報備者ID: myMemberId || '',
       留守逾時已通知: false,
     });
     showToast(
       isOnline
-        ? '已標記全員平安下山，正在同步停止留守警報！'
-        : '已記錄平安下山（離線暫存，恢復訊號後會立即送出）',
+        ? `已由 ${reporterName} 標記全員平安下山，正在同步停止留守警報！`
+        : `已由 ${reporterName} 記錄平安下山（離線暫存，恢復訊號後會立即送出）`,
     );
   }
 
@@ -414,9 +417,19 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
 
             {trip.平安報備狀態 === '已平安下山' ? (
               <div className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-extrabold text-white">
-                <CheckCircle2 className="h-4 w-4" />
-                已回報全員平安下山
-                {trip.平安報備時間 ? `（${formatTaiwanDateTime(trip.平安報備時間)}）` : ''}
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>
+                  已回報全員平安下山
+                  {trip.平安報備者ID || trip.平安報備時間
+                    ? `（由 ${
+                        members.find((m) => m.人員ID === trip.平安報備者ID)?.姓名 ||
+                        trip.平安報備者ID ||
+                        '隊員'
+                      }${
+                        trip.平安報備時間 ? ` 於 ${formatTaiwanDateTime(trip.平安報備時間)}` : ''
+                      } 回報）`
+                    : ''}
+                </span>
               </div>
             ) : (
               <button

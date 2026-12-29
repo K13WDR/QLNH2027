@@ -189,21 +189,33 @@ export function TripTab() {
 
   function handleQuickSafetyStatus(status: SafetyCheckInStatus) {
     if (!trip) return;
+    const reporterName =
+      members.find((m) => m.人員ID === myMemberId)?.姓名 || (myMemberId ? myMemberId : '未選身分隊員');
     if (
       status === '已平安下山' &&
-      !window.confirm('確定要回報「全員已平安下山」並停止後端留守逾時自動通知嗎？')
+      !window.confirm(
+        `確定要以「${reporterName}」身分回報「全員已平安下山」並停止後端留守逾時自動通知嗎？`,
+      )
+    ) {
+      return;
+    }
+    if (
+      status === '行程中' &&
+      trip.平安報備狀態 === '已平安下山' &&
+      !window.confirm(`確定要以「${reporterName}」身分將留守狀態改回「行程中」並重新開啟逾時提醒嗎？`)
     ) {
       return;
     }
     mutateRecord('行程資訊', 'patch', trip.行程ID, {
       平安報備狀態: status,
-      平安報備時間: status === '已平安下山' ? new Date().toISOString() : '',
+      平安報備時間: new Date().toISOString(),
+      平安報備者ID: myMemberId || '',
       留守逾時已通知: false,
     });
     showToast(
       status === '已平安下山'
-        ? '已回報全員平安下山！連線同步後將停止留守逾時提醒'
-        : `已更新留守狀態為「${status}」`,
+        ? `已由 ${reporterName} 回報全員平安下山！連線同步後將停止留守逾時提醒`
+        : `已由 ${reporterName} 將留守狀態改回「${status}」（已記錄操作人）`,
     );
   }
 
@@ -679,9 +691,19 @@ export function TripTab() {
                 {trip.平安報備狀態 === '已平安下山' ? (
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-800 dark:text-emerald-300">
-                      <CheckCircle2 className="h-4 w-4" />
-                      已報平安並停止逾時推播
-                      {trip.平安報備時間 ? `（${formatTaiwanDateTime(trip.平安報備時間)}）` : ''}
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      <span>
+                        已報平安並停止逾時推播
+                        {trip.平安報備者ID || trip.平安報備時間
+                          ? `（由 ${
+                              members.find((m) => m.人員ID === trip.平安報備者ID)?.姓名 ||
+                              trip.平安報備者ID ||
+                              '隊員'
+                            }${
+                              trip.平安報備時間 ? ` 於 ${formatTaiwanDateTime(trip.平安報備時間)}` : ''
+                            } 回報）`
+                          : ''}
+                      </span>
                     </span>
                     <button
                       type="button"
@@ -693,6 +715,14 @@ export function TripTab() {
                   </div>
                 ) : (
                   <div className="space-y-2">
+                    {trip.平安報備者ID && trip.平安報備時間 && (
+                      <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        最近狀態變更：由{' '}
+                        {members.find((m) => m.人員ID === trip.平安報備者ID)?.姓名 ||
+                          trip.平安報備者ID}{' '}
+                        於 {formatTaiwanDateTime(trip.平安報備時間)} 設為「{trip.平安報備狀態 || '行程中'}」
+                      </div>
+                    )}
                     <div className="flex items-start gap-1.5 text-xs font-semibold text-amber-950 dark:text-amber-200">
                       <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-800 dark:text-amber-400" />
                       <span>

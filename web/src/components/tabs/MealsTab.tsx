@@ -18,6 +18,7 @@ import { getCarPalette } from '../../constants/colors';
 import { useApp } from '../../context/AppContext';
 import type { MealMode, MealPlanItem, Member, MemberOrderItem } from '../../types/schema';
 import { generateUniqueId } from '../../utils/id';
+import { resolveMealBagToggle } from '../../utils/mealBinding';
 import { MemberBadge } from '../layout/MemberBadge';
 import { ModalPortal } from '../common/ModalPortal';
 
@@ -215,19 +216,14 @@ export function MealsTab() {
   // --- 訂餐／租睡袋一鍵切換（欄位級 patch，不覆蓋他欄） ---
   function toggleOrderField(memberId: string, field: '是否訂餐' | '是否租睡袋') {
     const existing = orderMap.get(memberId);
-    const nextVal = !Boolean(existing?.[field]);
+    const { patch, cancelledBothFromBag } = resolveMealBagToggle(
+      existing,
+      field,
+      bindMealAndBag,
+    );
 
-    const patch: Record<string, unknown> = { [field]: nextVal };
-
-    if (bindMealAndBag) {
-      if (field === '是否訂餐') {
-        // 勾選訂餐 → 自動勾選租睡袋；取消訂餐 → 一併取消租睡袋
-        patch.是否租睡袋 = nextVal;
-      } else if (field === '是否租睡袋' && !nextVal && existing?.是否訂餐) {
-        // 已訂餐狀態下取消租睡袋 → 一併取消訂餐
-        patch.是否訂餐 = false;
-        showToast('已綁定訂餐與睡袋，已一併取消訂餐與租睡袋');
-      }
+    if (cancelledBothFromBag) {
+      showToast('已綁定訂餐與睡袋，已一併取消訂餐與租睡袋');
     }
 
     if (existing) {

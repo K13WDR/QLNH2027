@@ -460,6 +460,10 @@ export function MessageBoardTab() {
           </div>
         </div>
 
+        <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/35 px-3 py-2 text-xs font-semibold text-amber-950 dark:text-amber-200 leading-relaxed">
+          提醒：網頁版 App <strong>關閉或手機鎖螢幕時不會收到通知</strong>（僅開啟期間每 45 秒檢查一次）。若領隊或留守人需要關 App 也能收到背景推播，建議設定一次免費 ntfy（見下方說明）。
+        </div>
+
         <button
           type="button"
           onClick={() => setShowNotifyHelp((v) => !v)}

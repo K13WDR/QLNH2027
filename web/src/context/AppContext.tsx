@@ -442,7 +442,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (status === 'granted') {
       setNotificationsEnabled(true);
       saveNotificationsEnabled(true);
-      showToast('已開啟手機留言通知！');
+      showToast('已開啟 App 內通知（提醒：App 關閉或鎖屏時不會收到，需背景推播請設定 ntfy）');
       return true;
     }
     setNotificationsEnabled(false);
