@@ -7,8 +7,8 @@
  * - 輕量變更檢查（GET ?passcode=...&checkOnly=1，大幅省山區行動流量與電量）
  * - 選用外部推播 Webhook（ntfy.sh / Telegram Bot / LINE Messaging API），關 App 鎖屏也能收到新留言通知
  *
- * 指令碼屬性（專案設定 → 指令碼屬性）可選參數：
- * - PASSCODE                    : 隊伍通關密語（預設 fallback 為下方 DEFAULT_PASSCODE）
+ * 指令碼屬性（專案設定 → 指令碼屬性）：
+ * - PASSCODE（必填！）          : 隊伍通關密語；未設定時一律拒絕所有請求
  * - NTFY_TOPIC                  : ntfy.sh 主題名稱（免費，手機裝 ntfy App 訂閱即收推播）
  * - TELEGRAM_BOT_TOKEN          : Telegram Bot Token（需搭配 TELEGRAM_CHAT_ID）
  * - TELEGRAM_CHAT_ID            : Telegram 群組或個人 Chat ID
@@ -19,17 +19,18 @@
 // 若將此腳本獨立建立（非綁定於試算表），請填入試算表 ID；綁定於試算表時留空即可
 const SPREADSHEET_ID = '';
 
-// 預設通關密語（建議改於 Apps Script「專案設定 → 指令碼屬性」新增 PASSCODE 覆蓋此值）
-const DEFAULT_PASSCODE = 'WINTER2027';
-
-// 11 張試算表 Schema 定義（分頁名稱與第 1 列欄位名稱必須完全一致）
+// 12 張試算表 Schema 定義（分頁名稱與第 1 列欄位名稱必須完全一致）
 const SHEET_SCHEMAS = {
   '行程資訊': {
     primaryKey: '行程ID',
     readonly: false,
-    headers: ['行程ID', '行程名稱', '出發日期', '結束日期', '天數', '總集合地點', '緊急聯絡人', '備註'],
-    numberFields: ['天數'],
-    booleanFields: [],
+    headers: [
+      '行程ID', '行程名稱', '出發日期', '結束日期', '天數', '總集合地點', '緊急聯絡人', '備註',
+      '預計下山時間', '留守寬限分鐘', '平安報備狀態', '平安報備時間', '留守逾時已通知',
+      '山區地點', '山區緯度', '山區經度',
+    ],
+    numberFields: ['天數', '留守寬限分鐘', '山區緯度', '山區經度'],
+    booleanFields: ['留守逾時已通知'],
     dateFields: ['出發日期', '結束日期'],
   },
   '車輛': {
@@ -46,10 +47,10 @@ const SHEET_SCHEMAS = {
     headers: [
       '人員ID', '姓名', '出發地', '搭乘車輛ID', '角色備註',
       '手機', '緊急聯絡人', '緊急聯絡人關係', '緊急連絡人手機',
-      '銀行代碼', '匯款帳號',
+      '銀行代碼', '匯款帳號', '血型同意分享', '血型',
     ],
     numberFields: [],
-    booleanFields: [],
+    booleanFields: ['血型同意分享'],
     dateFields: [],
     textFields: ['手機', '緊急連絡人手機', '銀行代碼', '匯款帳號'],
     headerAliases: {
@@ -90,6 +91,7 @@ const SHEET_SCHEMAS = {
     numberFields: ['金額'],
     booleanFields: [],
     dateFields: ['日期'],
+    mediaFields: ['收據照片'],
   },
   '留言板': {
     primaryKey: '留言ID',
@@ -98,6 +100,7 @@ const SHEET_SCHEMAS = {
     numberFields: [],
     booleanFields: ['置頂'],
     dateFields: [],
+    mediaFields: ['圖片'],
   },
   '行程記錄': {
     primaryKey: '記錄ID',
@@ -123,7 +126,17 @@ const SHEET_SCHEMAS = {
     booleanFields: ['是否訂餐', '是否租睡袋'],
     dateFields: [],
   },
+  '還款紀錄': {
+    primaryKey: '還款ID',
+    readonly: false,
+    headers: ['還款ID', '付款人ID', '收款人ID', '金額', '時間', '確認狀態', '備註'],
+    numberFields: ['金額'],
+    booleanFields: [],
+    dateFields: [],
+  },
 };
+
+const LAZY_MEDIA_SENTINEL = '__LAZY_MEDIA__';
 
 function getSpreadsheet_() {
   if (SPREADSHEET_ID) {
@@ -134,12 +147,119 @@ function getSpreadsheet_() {
 
 function getExpectedPasscode_() {
   var prop = PropertiesService.getScriptProperties().getProperty('PASSCODE');
-  return (prop && prop.trim()) ? prop.trim() : DEFAULT_PASSCODE;
+  return (prop && prop.trim()) ? prop.trim() : '';
 }
 
-function verifyPasscode_(inputPasscode) {
+function checkPasscodeAuth_(inputPasscode) {
   var expected = getExpectedPasscode_();
-  return String(inputPasscode || '').trim() === expected;
+  if (!expected) {
+    return {
+      ok: false,
+      error: 'PASSCODE_NOT_CONFIGURED',
+      message: '後端尚未於 Apps Script 指令碼屬性設定 PASSCODE，為保護資料安全已拒絕存取',
+    };
+  }
+  if (String(inputPasscode || '').trim() !== expected) {
+    return {
+      ok: false,
+      error: 'UNAUTHORIZED',
+      message: '通關密語錯誤或未提供',
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * 簡單觸發器：直接於 Google 試算表編輯儲存格時自動更新 LAST_UPDATED，
+ * 讓前端輕量 checkOnly 輪詢能即時偵測人工修改。
+ */
+function onEdit() {
+  try {
+    bumpLastUpdated_();
+  } catch (err) {
+    Logger.log('onEdit bumpLastUpdated skipped: ' + String(err));
+  }
+}
+
+/**
+ * 可安裝觸發器處理函式（支援 onEdit 與 onChange 貼上／刪列／新增分頁）
+ */
+function onSpreadsheetChanged() {
+  bumpLastUpdated_();
+}
+
+/**
+ * 一鍵安裝必要觸發器（請於 Apps Script 編輯器手動執行一次完成 Google 授權）：
+ * - 試算表 onEdit / onChange → 自動更新 LAST_UPDATED
+ * - 每 15 分鐘定時檢查 → 留守逾時未報平安自動透過現有推播通知留守人
+ */
+function installSafetyAndEditTriggers() {
+  var ss = getSpreadsheet_();
+  var existing = ScriptApp.getProjectTriggers();
+  var managedHandlers = ['onSpreadsheetChanged', 'checkOverdueSafetyAlerts'];
+
+  existing.forEach(function (t) {
+    if (managedHandlers.indexOf(t.getHandlerFunction()) !== -1) {
+      ScriptApp.deleteTrigger(t);
+    }
+  });
+
+  ScriptApp.newTrigger('onSpreadsheetChanged').forSpreadsheet(ss).onEdit().create();
+  ScriptApp.newTrigger('onSpreadsheetChanged').forSpreadsheet(ss).onChange().create();
+  ScriptApp.newTrigger('checkOverdueSafetyAlerts').timeBased().everyMinutes(15).create();
+  Logger.log('已成功安裝 onEdit / onChange 與每 15 分鐘留守逾時檢查觸發器！');
+}
+
+/**
+ * 留守逾時定時檢查（每 15 分鐘由 GAS 時間觸發器執行）：
+ * 若超過「預計下山時間 + 留守寬限分鐘」仍未標記「已平安下山」，
+ * 透過現有外部推播（ntfy / Telegram / LINE）通知留守人，並標記「留守逾時已通知 = TRUE」避免重複轟炸。
+ */
+function checkOverdueSafetyAlerts() {
+  var ss = getSpreadsheet_();
+  var tripRows = readSheetObjects_(ss, '行程資訊', false);
+  if (!tripRows || tripRows.length === 0) return;
+
+  var trip = tripRows[0];
+  var expectedStr = String(trip['預計下山時間'] || '').trim();
+  if (!expectedStr) return;
+
+  var status = String(trip['平安報備狀態'] || '').trim();
+  if (status === '已平安下山') return;
+  if (trip['留守逾時已通知']) return;
+
+  // 若無時區尾碼（來自 HTML datetime-local，例如 "2027-01-25T17:00"），一律視為台灣時間 +08:00
+  var isoToParse = expectedStr;
+  if (/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}(:\d{2})?$/.test(expectedStr)) {
+    isoToParse = expectedStr.replace(' ', 'T') + '+08:00';
+  }
+  var expectedDate = new Date(isoToParse);
+  if (isNaN(expectedDate.getTime())) return;
+
+  var graceMin = Number(trip['留守寬限分鐘']);
+  if (isNaN(graceMin) || graceMin < 0) graceMin = 60;
+  var deadlineMs = expectedDate.getTime() + graceMin * 60 * 1000;
+
+  if (Date.now() <= deadlineMs) return;
+
+  var tripName = trip['行程名稱'] || '冬季登山隊';
+  var contact = trip['緊急聯絡人'] || '留守人';
+  var mountain = trip['山區地點'] ? '（山區：' + trip['山區地點'] + '）' : '';
+  var title = '🚨 【留守逾時警報】' + tripName;
+  var body =
+    '隊伍已超過預計下山時間（' + expectedStr.replace('T', ' ') + '）加上寬限 ' + graceMin + ' 分鐘，尚未回報「已平安下山」' + mountain + '。\n' +
+    '請留守人（' + contact + '）立即嘗試聯繫領隊／隊員或查看衛星定位；註：若隊伍位於無訊號路段，報平安訊息可能延遲送達。';
+
+  dispatchExternalPush_(title, body);
+  applyOperation_(ss, {
+    opId: 'SAFETY_ALERT_' + Date.now(),
+    sheet: '行程資訊',
+    op: 'patch',
+    keyValue: trip['行程ID'],
+    data: { '留守逾時已通知': true },
+  });
+  bumpLastUpdated_();
+  Logger.log('已發送留守逾時警報：' + tripName);
 }
 
 function getLastUpdated_() {
@@ -165,7 +285,7 @@ function jsonResponse_(obj) {
 }
 
 /**
- * 檢查並補建缺少的分頁與第 1 列標題（不會覆蓋既有資料）
+ * 檢查並補建缺少的分頁與缺少的欄位標題（絕不覆蓋既有資料）
  */
 function setupMissingSheets() {
   var ss = getSpreadsheet_();
@@ -179,9 +299,27 @@ function setupMissingSheets() {
     } else if (sheet.getLastRow() === 0) {
       sheet.getRange(1, 1, 1, schema.headers.length).setValues([schema.headers]);
       sheet.setFrozenRows(1);
+    } else {
+      var lastCol = Math.max(1, sheet.getLastColumn());
+      var existingHeaders = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+        return String(h || '').trim();
+      });
+      var toAppend = [];
+      schema.headers.forEach(function (h) {
+        var found = existingHeaders.indexOf(h) !== -1;
+        if (!found && schema.headerAliases && schema.headerAliases[h]) {
+          found = schema.headerAliases[h].some(function (alias) {
+            return existingHeaders.indexOf(alias) !== -1;
+          });
+        }
+        if (!found) toAppend.push(h);
+      });
+      if (toAppend.length > 0) {
+        sheet.getRange(1, lastCol + 1, 1, toAppend.length).setValues([toAppend]);
+      }
     }
   });
-  Logger.log('試算表結構檢查完成！');
+  Logger.log('試算表結構與欄位檢查完成！');
 }
 
 /**
@@ -197,19 +335,16 @@ function testPushWebhook() {
 }
 
 /**
- * GET: 讀取完整 9 張表資料，或 checkOnly=1 輕量檢查變更時間戳
- * - 完整讀取：GET <WEB_APP_URL>?passcode=WINTER2027
- * - 輕量檢查：GET <WEB_APP_URL>?passcode=WINTER2027&checkOnly=1
+ * GET: 讀取完整試算表資料，或 checkOnly=1 輕量檢查變更時間戳
+ * - 完整讀取：GET <WEB_APP_URL>?passcode=<PASSCODE>
+ * - 輕量檢查：GET <WEB_APP_URL>?passcode=<PASSCODE>&checkOnly=1
  */
 function doGet(e) {
   try {
     var params = (e && e.parameter) ? e.parameter : {};
-    if (!verifyPasscode_(params.passcode)) {
-      return jsonResponse_({
-        ok: false,
-        error: 'UNAUTHORIZED',
-        message: '通關密語錯誤或未提供',
-      });
+    var auth = checkPasscodeAuth_(params.passcode);
+    if (!auth.ok) {
+      return jsonResponse_(auth);
     }
 
     var lastUpdated = getLastUpdated_();
@@ -223,7 +358,23 @@ function doGet(e) {
     }
 
     var ss = getSpreadsheet_();
-    var data = readAllSheets_(ss);
+
+    // 單張照片懶載入端點：GET ?passcode=...&action=media&sheet=留言板&keyValue=MSG_xxx
+    if (String(params.action || '') === 'media') {
+      var mediaSheet = String(params.sheet || '');
+      var mediaKey = String(params.keyValue || '').trim();
+      var mediaData = readSingleMedia_(ss, mediaSheet, mediaKey);
+      return jsonResponse_({
+        ok: true,
+        sheet: mediaSheet,
+        keyValue: mediaKey,
+        media: mediaData,
+        serverTime: new Date().toISOString(),
+      });
+    }
+
+    var omitMedia = String(params.omitMedia || '') === '1';
+    var data = readAllSheets_(ss, omitMedia);
     return jsonResponse_({
       ok: true,
       lastUpdated: lastUpdated,
@@ -257,12 +408,9 @@ function doPost(e) {
     }
 
     var payload = JSON.parse(e.postData.contents);
-    if (!verifyPasscode_(payload.passcode)) {
-      return jsonResponse_({
-        ok: false,
-        error: 'UNAUTHORIZED',
-        message: '通關密語錯誤',
-      });
+    var auth = checkPasscodeAuth_(payload.passcode);
+    if (!auth.ok) {
+      return jsonResponse_(auth);
     }
 
     // 防止多人同時寫入搶鎖錯位（最多等待 15 秒）
@@ -270,27 +418,52 @@ function doPost(e) {
     lockAcquired = true;
 
     var ss = getSpreadsheet_();
+    var cache = CacheService.getScriptCache();
     var operations = Array.isArray(payload.operations) ? payload.operations : [];
     var results = [];
     var newBoardNotifications = [];
+    var anyMutated = false;
 
     for (var i = 0; i < operations.length; i++) {
       var op = operations[i];
+      var opId = op && op.opId ? String(op.opId).trim() : '';
+
+      // 冪等去重：網路逾時重送同一 opId 時直接回傳先前成功結果，避免重複寫入與重複推播
+      if (opId) {
+        var cachedRaw = cache.get('OP_' + opId);
+        if (cachedRaw) {
+          try {
+            var cachedRes = JSON.parse(cachedRaw);
+            cachedRes.deduplicated = true;
+            results.push(cachedRes);
+            continue;
+          } catch (ignoreParseErr) {}
+        }
+      }
+
       var res = applyOperation_(ss, op);
       results.push(res);
 
-      // 記錄新插入的留言板訊息，稍後釋放鎖前（或後）發送外部推播
-      if (res.ok && res.action === 'inserted' && op.sheet === '留言板' && op.data) {
-        newBoardNotifications.push(op.data);
+      if (res.ok) {
+        anyMutated = true;
+        if (opId) {
+          try {
+            cache.put('OP_' + opId, JSON.stringify(res), 21600); // 快取 6 小時
+          } catch (ignoreCacheErr) {}
+        }
+        // 僅於首次實際新增留言時發送外部推播
+        if (res.action === 'inserted' && op.sheet === '留言板' && op.data) {
+          newBoardNotifications.push(op.data);
+        }
       }
     }
 
     SpreadsheetApp.flush();
-    var lastUpdated = operations.length > 0 ? bumpLastUpdated_() : getLastUpdated_();
+    var lastUpdated = anyMutated ? bumpLastUpdated_() : getLastUpdated_();
 
     var snapshot = null;
     if (payload.includeSnapshot !== false) {
-      snapshot = readAllSheets_(ss);
+      snapshot = readAllSheets_(ss, Boolean(payload.omitMedia));
     }
 
     // 盡早釋放鎖再執行外部 Webhook，不阻塞其他隊友寫入
@@ -414,9 +587,39 @@ function dispatchExternalPush_(title, body) {
 }
 
 /**
- * 讀取全部 9 張表
+ * 單張照片懶載入（節省全表同步流量）
  */
-function readAllSheets_(ss) {
+function readSingleMedia_(ss, sheetName, keyValue) {
+  var schema = SHEET_SCHEMAS[sheetName];
+  if (!schema || !schema.mediaFields || schema.mediaFields.length === 0 || !keyValue) {
+    return '';
+  }
+  var sheet = ss.getSheetByName(sheetName);
+  if (!sheet || sheet.getLastRow() < 2) return '';
+
+  var lastCol = sheet.getLastColumn();
+  var headerRow = sheet.getRange(1, 1, 1, lastCol).getValues()[0].map(function (h) {
+    return String(h || '').trim();
+  });
+  var headerColMap = {};
+  for (var c = 0; c < headerRow.length; c++) {
+    if (headerRow[c]) headerColMap[headerRow[c]] = c + 1;
+  }
+
+  var pkCol = headerColMap[schema.primaryKey];
+  var mediaCol = headerColMap[schema.mediaFields[0]];
+  if (!pkCol || !mediaCol) return '';
+
+  var rowIndex = findRowByPrimaryKey_(sheet, pkCol, keyValue);
+  if (rowIndex <= 0) return '';
+  var val = sheet.getRange(rowIndex, mediaCol).getValue();
+  return val ? String(val) : '';
+}
+
+/**
+ * 讀取全部試算表分頁；omitMedia=true 時將圖片 Data URL 替換為輕量標記 __LAZY_MEDIA__
+ */
+function readAllSheets_(ss, omitMedia) {
   var result = {};
   var tz = ss.getSpreadsheetTimeZone() || 'Asia/Taipei';
 
@@ -458,7 +661,18 @@ function readAllSheets_(ss) {
         var colName = schema.headers[hIdx];
         var colIndex = resolveHeaderMap_(headerIndexMap, colName, schema);
         var rawVal = colIndex !== undefined ? rawRow[colIndex] : '';
-        obj[colName] = deserializeCell_(colName, rawVal, schema, tz);
+        var parsed = deserializeCell_(colName, rawVal, schema, tz);
+        if (
+          omitMedia &&
+          schema.mediaFields &&
+          schema.mediaFields.indexOf(colName) !== -1 &&
+          typeof parsed === 'string' &&
+          parsed.indexOf('data:image/') === 0
+        ) {
+          obj[colName] = LAZY_MEDIA_SENTINEL;
+        } else {
+          obj[colName] = parsed;
+        }
       }
       rows.push(obj);
     }
@@ -547,8 +761,18 @@ function applyOperation_(ss, op) {
         updatedFields.push(fieldName);
       });
       return { opId: opId, ok: true, action: 'patched', keyValue: keyValue, updatedFields: updatedFields };
+    } else if (action === 'patch') {
+      // 安全規則：patch 找不到主鍵時不可新增殘缺／空白列，回報資料已被刪除
+      return {
+        opId: opId,
+        ok: false,
+        error: 'NOT_FOUND_DELETED',
+        message: '資料已被刪除，無法更新',
+        sheet: sheetName,
+        keyValue: keyValue,
+      };
     } else {
-      // 列不存在：新增一列並依標題列對齊欄位
+      // 只有 upsert 可新增一列並依標題列對齊欄位
       var newRow = new Array(headerRow.length);
       for (var i = 0; i < headerRow.length; i++) {
         var hName = headerRow[i];

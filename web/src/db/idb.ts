@@ -2,10 +2,11 @@ import type { AllSheetsData, SheetName, SyncOperation } from '../types/schema';
 import { ALL_SHEET_NAMES } from '../types/schema';
 
 const DB_NAME = 'winter_mountaineering_pwa_db';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_SHEETS = 'sheets';
 const STORE_QUEUE = 'syncQueue';
 const STORE_META = 'meta';
+const STORE_MEDIA = 'mediaCache';
 
 let dbPromise: Promise<IDBDatabase> | null = null;
 
@@ -25,6 +26,9 @@ function openDB(): Promise<IDBDatabase> {
       }
       if (!db.objectStoreNames.contains(STORE_META)) {
         db.createObjectStore(STORE_META);
+      }
+      if (!db.objectStoreNames.contains(STORE_MEDIA)) {
+        db.createObjectStore(STORE_MEDIA);
       }
     };
 
@@ -62,7 +66,6 @@ export async function loadAllSheetsFromIDB(): Promise<AllSheetsData | null> {
     }),
   );
 
-  // 若 7 張表皆為空（首次啟動）回傳 null
   const hasAny = entries.some(([, val]) => Array.isArray(val));
   if (!hasAny) return null;
 
@@ -113,17 +116,6 @@ export async function replaceSyncQueue(ops: SyncOperation[]): Promise<void> {
   await txDone(tx);
 }
 
-export async function removeOpsFromQueue(opIds: string[]): Promise<void> {
-  if (opIds.length === 0) return;
-  const db = await openDB();
-  const tx = db.transaction(STORE_QUEUE, 'readwrite');
-  const store = tx.objectStore(STORE_QUEUE);
-  for (const id of opIds) {
-    store.delete(id);
-  }
-  await txDone(tx);
-}
-
 export async function getMeta<T>(key: string): Promise<T | undefined> {
   const db = await openDB();
   const tx = db.transaction(STORE_META, 'readonly');
@@ -137,11 +129,43 @@ export async function setMeta<T>(key: string, value: T): Promise<void> {
   await txDone(tx);
 }
 
+export async function getMediaFromIDB(mediaKey: string): Promise<string | undefined> {
+  const db = await openDB();
+  const tx = db.transaction(STORE_MEDIA, 'readonly');
+  return reqPromise<string | undefined>(tx.objectStore(STORE_MEDIA).get(mediaKey));
+}
+
+export async function saveMediaToIDB(mediaKey: string, dataUrl: string): Promise<void> {
+  const db = await openDB();
+  const tx = db.transaction(STORE_MEDIA, 'readwrite');
+  tx.objectStore(STORE_MEDIA).put(dataUrl, mediaKey);
+  await txDone(tx);
+}
+
+export async function loadAllMediaFromIDB(): Promise<Record<string, string>> {
+  const db = await openDB();
+  const tx = db.transaction(STORE_MEDIA, 'readonly');
+  const store = tx.objectStore(STORE_MEDIA);
+  const [keys, values] = await Promise.all([
+    reqPromise<IDBValidKey[]>(store.getAllKeys()),
+    reqPromise<string[]>(store.getAll()),
+  ]);
+  const map: Record<string, string> = {};
+  for (let i = 0; i < keys.length; i++) {
+    const k = String(keys[i]);
+    if (typeof values[i] === 'string' && values[i]) {
+      map[k] = values[i];
+    }
+  }
+  return map;
+}
+
 export async function clearAllIDBData(): Promise<void> {
   const db = await openDB();
-  const tx = db.transaction([STORE_SHEETS, STORE_QUEUE, STORE_META], 'readwrite');
+  const tx = db.transaction([STORE_SHEETS, STORE_QUEUE, STORE_META, STORE_MEDIA], 'readwrite');
   tx.objectStore(STORE_SHEETS).clear();
   tx.objectStore(STORE_QUEUE).clear();
   tx.objectStore(STORE_META).clear();
+  tx.objectStore(STORE_MEDIA).clear();
   await txDone(tx);
 }

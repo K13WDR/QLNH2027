@@ -21,7 +21,7 @@ export function MemberBadge({
   const member = members.find((m) => m.人員ID === memberId);
   if (!member) {
     return (
-      <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-medium text-slate-500 dark:text-slate-400">
+      <span className="inline-flex items-center gap-1 rounded-full border border-slate-300 dark:border-slate-600 bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-medium text-slate-500 dark:text-slate-600 dark:text-slate-300">
         {fallbackText}
       </span>
     );

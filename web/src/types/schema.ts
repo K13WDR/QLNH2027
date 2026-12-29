@@ -9,13 +9,16 @@ export type SheetName =
   | '留言板'
   | '行程記錄'
   | '餐食規劃'
-  | '訂餐租借';
+  | '訂餐租借'
+  | '還款紀錄';
 
 export type WritableSheetName = Exclude<SheetName, '個人裝備目錄'>;
 
 export type CarColorTag = '藍' | '綠' | '橘' | '紫' | '粉' | '青';
 
 export type SplitMethod = '全體均分' | '指定分攤';
+
+export type SafetyCheckInStatus = '尚未出發' | '行程中' | '已平安下山';
 
 export interface TripInfo {
   行程ID: string;
@@ -26,6 +29,14 @@ export interface TripInfo {
   總集合地點: string;
   緊急聯絡人: string;
   備註: string;
+  預計下山時間?: string; // 台灣時間 YYYY-MM-DDTHH:mm
+  留守寬限分鐘?: number; // 逾時寬限分鐘（預設 60）
+  平安報備狀態?: SafetyCheckInStatus | string;
+  平安報備時間?: string; // ISO
+  留守逾時已通知?: boolean;
+  山區地點?: string; // 對應 CWA 台灣山區選單名稱
+  山區緯度?: number;
+  山區經度?: number;
 }
 
 export interface Vehicle {
@@ -40,6 +51,8 @@ export interface Vehicle {
   備註: string;
 }
 
+export type BloodType = '' | 'A' | 'B' | 'O' | 'AB' | '未知';
+
 export interface Member {
   人員ID: string;
   姓名: string;
@@ -52,6 +65,9 @@ export interface Member {
   緊急連絡人手機: string;
   銀行代碼?: string;
   匯款帳號?: string;
+  /** 緊急應變血型（僅保留血型；選填且須經當事人同意分享，畫面預設遮蔽） */
+  血型同意分享?: boolean;
+  血型?: BloodType | string;
 }
 
 export interface GroupGear {
@@ -152,6 +168,20 @@ export interface MemberOrderItem {
   租借晚數與備註: string;
 }
 
+export type RepaymentStatus = '待收款確認' | '已確認';
+
+export interface RepaymentRecord {
+  還款ID: string;
+  付款人ID: string;
+  收款人ID: string;
+  金額: number;
+  時間: string;
+  確認狀態: RepaymentStatus | string;
+  備註: string;
+}
+
+export const LAZY_MEDIA_SENTINEL = '__LAZY_MEDIA__';
+
 export interface AllSheetsData {
   行程資訊: TripInfo[];
   車輛: Vehicle[];
@@ -164,6 +194,7 @@ export interface AllSheetsData {
   行程記錄: TripLogItem[];
   餐食規劃: MealPlanItem[];
   訂餐租借: MemberOrderItem[];
+  還款紀錄: RepaymentRecord[];
 }
 
 export type SyncAction = 'upsert' | 'patch' | 'delete';
@@ -175,6 +206,9 @@ export interface SyncOperation {
   keyValue: string;
   data?: Record<string, unknown>;
   createdAt: number;
+  lastError?: string;
+  errorCode?: string;
+  failedAt?: number;
 }
 
 export const PRIMARY_KEYS: Record<SheetName, string> = {
@@ -189,6 +223,7 @@ export const PRIMARY_KEYS: Record<SheetName, string> = {
   行程記錄: '記錄ID',
   餐食規劃: '餐食ID',
   訂餐租借: '人員ID',
+  還款紀錄: '還款ID',
 };
 
 export const ALL_SHEET_NAMES: SheetName[] = [
@@ -203,6 +238,7 @@ export const ALL_SHEET_NAMES: SheetName[] = [
   '行程記錄',
   '餐食規劃',
   '訂餐租借',
+  '還款紀錄',
 ];
 
 export type TabKey = 'trip' | 'personal' | 'group' | 'meals' | 'split' | 'logs' | 'board';

@@ -133,6 +133,9 @@ export function buildLineTransferSummary(
   lines.push(
     `總花費：$${settlement.grandTotal.toLocaleString()}（一般 $${settlement.totalExpenseAmount.toLocaleString()} + 車資 $${settlement.totalCarFareAmount.toLocaleString()}）`,
   );
+  if (settlement.totalRepaidAmount > 0) {
+    lines.push(`已記錄還款：$${settlement.totalRepaidAmount.toLocaleString()}（以下為剩餘應轉帳清單）`);
+  }
   lines.push('');
 
   if (settlement.transfers.length === 0) {
@@ -140,7 +143,7 @@ export function buildLineTransferSummary(
     return lines.join('\n');
   }
 
-  lines.push(`🔁 【最少次數轉帳清單（共 ${settlement.transfers.length} 筆）】`);
+  lines.push(`🔁 【剩餘最少次數轉帳清單（共 ${settlement.transfers.length} 筆）】`);
   const receiverIds = new Set<string>();
   for (const t of settlement.transfers) {
     const fromName = members.find((m) => m.人員ID === t.fromMemberId)?.姓名 || t.fromMemberId;

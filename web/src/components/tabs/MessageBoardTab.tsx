@@ -3,6 +3,7 @@ import {
   Bell,
   BellOff,
   BellRing,
+  Image as ImageIcon,
   ImagePlus,
   Info,
   Loader2,
@@ -17,10 +18,16 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
-import type { BoardCategory, BoardMessage } from '../../types/schema';
+import {
+  LAZY_MEDIA_SENTINEL,
+  type BoardCategory,
+  type BoardMessage,
+} from '../../types/schema';
+import { formatTaiwanDateTime } from '../../utils/date';
 import { generateUniqueId } from '../../utils/id';
 import { compressImageForSheet } from '../../utils/imageCompress';
 import { MemberBadge } from '../layout/MemberBadge';
+import { ModalPortal } from '../common/ModalPortal';
 
 const CATEGORIES: BoardCategory[] = ['公告', '集合交通', '裝備討論', '即時回報', '一般'];
 
@@ -53,11 +60,7 @@ function formatMsgTime(iso: string): string {
   const diffMin = Math.floor((now - d.getTime()) / 60000);
   if (diffMin >= 0 && diffMin < 1) return '剛剛';
   if (diffMin >= 1 && diffMin < 60) return `${diffMin} 分鐘前`;
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  return `${month}/${day} ${hh}:${mm}`;
+  return formatTaiwanDateTime(iso);
 }
 
 export function MessageBoardTab() {
@@ -69,6 +72,8 @@ export function MessageBoardTab() {
     notificationStatus,
     notificationsEnabled,
     syncState,
+    mediaCacheMap,
+    loadMedia,
     mutateRecord,
     syncNow,
     openIdentityPicker,
@@ -93,8 +98,23 @@ export function MessageBoardTab() {
   const [imageInfo, setImageInfo] = useState<string>('');
   const [compressing, setCompressing] = useState(false);
   const [locatingGps, setLocatingGps] = useState(false);
+  const [loadingMsgImageId, setLoadingMsgImageId] = useState<string | null>(null);
   const [lightboxImage, setLightboxImage] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  async function handleLoadLazyMessageImage(msg: BoardMessage) {
+    setLoadingMsgImageId(msg.留言ID);
+    try {
+      const img = await loadMedia('留言板', msg.留言ID, msg.圖片);
+      if (img) {
+        setLightboxImage(img);
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : '照片載入失敗');
+    } finally {
+      setLoadingMsgImageId(null);
+    }
+  }
 
   const sortedMessages = useMemo(() => {
     const filtered =
@@ -217,7 +237,7 @@ export function MessageBoardTab() {
               <div className="text-sm font-extrabold text-slate-900 dark:text-white">
                 新留言手機通知
               </div>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+              <div className="text-xs text-slate-500 dark:text-slate-600 dark:text-slate-300">
                 {notificationsEnabled
                   ? '已啟用：隊友發新留言並同步到時會跳手機通知'
                   : notificationStatus === 'ios-needs-install'
@@ -264,7 +284,7 @@ export function MessageBoardTab() {
         <button
           type="button"
           onClick={() => setShowNotifyHelp((v) => !v)}
-          className="inline-flex items-center gap-1 text-[11px] font-bold text-sky-700 dark:text-sky-300 hover:underline"
+          className="inline-flex items-center gap-1 text-xs font-bold text-sky-700 dark:text-sky-300 hover:underline"
         >
           <Info className="h-3.5 w-3.5" />
           {showNotifyHelp ? '隱藏手機通知說明' : '手機通知與背景運作說明（iOS / Android）'}
@@ -322,17 +342,17 @@ export function MessageBoardTab() {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-2.5">
-          {/* 類別快選 */}
-          <div className="flex gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {/* 類別快選（可自動換行，確保目前選項永遠可見不被擠出畫面外） */}
+          <div className="flex flex-wrap gap-2">
             {CATEGORIES.map((cat) => (
               <button
                 key={cat}
                 type="button"
                 onClick={() => setCategory(cat)}
-                className={`shrink-0 rounded-full px-3 py-1 text-xs font-extrabold transition-all ${
+                className={`min-h-[44px] rounded-full px-3.5 py-1.5 text-xs font-extrabold transition-all ${
                   category === cat
-                    ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950'
-                    : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
+                    ? 'bg-slate-900 text-white dark:bg-sky-400 dark:text-slate-950 ring-2 ring-sky-500/40'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700'
                 }`}
               >
                 {cat}
@@ -342,7 +362,7 @@ export function MessageBoardTab() {
 
           {/* GPS 衛星座標一鍵打卡回報（離線可用） */}
           <div className="space-y-1">
-            <div className="flex items-center gap-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+            <div className="flex items-center gap-1 text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
               <Navigation className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
               <span>GPS 座標快速打卡（無網路也可抓衛星座標與海拔）</span>
               {locatingGps && <Loader2 className="h-3 w-3 animate-spin text-sky-600" />}
@@ -354,7 +374,7 @@ export function MessageBoardTab() {
                   type="button"
                   disabled={locatingGps}
                   onClick={() => handleGpsQuickFill(preset.text)}
-                  className="shrink-0 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50/80 dark:bg-emerald-950/40 px-2.5 py-1.5 text-[11px] font-extrabold text-emerald-900 dark:text-emerald-200 active:scale-95 disabled:opacity-60"
+                  className="shrink-0 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50/80 dark:bg-emerald-950/40 px-2.5 py-1.5 text-xs font-extrabold text-emerald-900 dark:text-emerald-200 active:scale-95 disabled:opacity-60"
                 >
                   {preset.label}
                 </button>
@@ -378,7 +398,7 @@ export function MessageBoardTab() {
                 alt="待發送照片預覽"
                 className="max-h-52 w-full rounded-lg object-contain bg-slate-100 dark:bg-slate-900"
               />
-              <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              <div className="mt-1.5 flex items-center justify-between gap-2 text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
                 <span>{imageInfo}</span>
                 <button
                   type="button"
@@ -446,14 +466,14 @@ export function MessageBoardTab() {
         </form>
       </section>
 
-      {/* 3. 分類篩選列 */}
-      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+      {/* 3. 分類篩選列（自動換行，確保目前選項永遠清晰可見） */}
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => setFilterCat('ALL')}
-          className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-extrabold ${
+          className={`min-h-[44px] rounded-full px-3.5 py-1.5 text-xs font-extrabold ${
             filterCat === 'ALL'
-              ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950'
+              ? 'bg-slate-900 text-white dark:bg-sky-400 dark:text-slate-950'
               : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
           }`}
         >
@@ -466,9 +486,9 @@ export function MessageBoardTab() {
               key={cat}
               type="button"
               onClick={() => setFilterCat(cat)}
-              className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-extrabold ${
+              className={`min-h-[44px] rounded-full px-3.5 py-1.5 text-xs font-extrabold ${
                 filterCat === cat
-                  ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950'
+                  ? 'bg-slate-900 text-white dark:bg-sky-400 dark:text-slate-950'
                   : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
               }`}
             >
@@ -482,8 +502,8 @@ export function MessageBoardTab() {
       <div className="space-y-2.5">
         {sortedMessages.length === 0 ? (
           <div className="readonly-surface p-8 text-center space-y-2">
-            <MessageSquareText className="mx-auto h-8 w-8 text-slate-400" />
-            <p className="text-sm font-bold text-slate-500 dark:text-slate-400">
+            <MessageSquareText className="mx-auto h-8 w-8 text-slate-600 dark:text-slate-300" />
+            <p className="text-sm font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
               目前還沒有留言，發一則行前提醒或照片給大家吧！
             </p>
           </div>
@@ -502,7 +522,7 @@ export function MessageBoardTab() {
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     {msg.置頂 && (
-                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-500 px-2 py-0.5 text-[11px] font-extrabold text-white dark:text-slate-950">
+                      <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-700 dark:bg-amber-400 px-2.5 py-0.5 text-xs font-extrabold text-white dark:text-slate-950">
                         <Pin className="h-3 w-3" />
                         置頂
                       </span>
@@ -514,40 +534,40 @@ export function MessageBoardTab() {
                       showCarName
                     />
                     <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-extrabold ${
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
                         CATEGORY_STYLE[msg.類別] || CATEGORY_STYLE['一般']
                       }`}
                     >
                       {msg.類別 || '一般'}
                     </span>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-1">
-                    <span className="text-[11px] font-semibold text-slate-400 dark:text-slate-500 mr-1">
+                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                       {formatMsgTime(msg.時間)}
                     </span>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => togglePin(msg)}
-                      className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      className="icon-btn text-slate-700 dark:text-slate-200"
                       title={msg.置頂 ? '取消置頂' : '置頂留言'}
                       aria-label={msg.置頂 ? '取消置頂' : '置頂留言'}
                     >
                       {msg.置頂 ? (
-                        <PinOff className="h-3.5 w-3.5 text-amber-600 dark:text-amber-400" />
+                        <PinOff className="h-4 w-4 text-amber-700 dark:text-amber-400" />
                       ) : (
-                        <Pin className="h-3.5 w-3.5" />
+                        <Pin className="h-4 w-4" />
                       )}
                     </button>
                     {isMine && (
                       <button
                         type="button"
                         onClick={() => deleteMessage(msg)}
-                        className="rounded-lg p-1.5 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+                        className="icon-btn text-rose-700 dark:text-rose-400"
                         title="刪除自己的留言"
                         aria-label="刪除留言"
                       >
-                        <Trash2 className="h-3.5 w-3.5" />
+                        <Trash2 className="h-4 w-4" />
                       </button>
                     )}
                   </div>
@@ -576,54 +596,82 @@ export function MessageBoardTab() {
                   );
                 })()}
 
-                {/* 附加圖片（點擊全螢幕放大） */}
-                {msg.圖片 && (
-                  <button
-                    type="button"
-                    onClick={() => setLightboxImage(msg.圖片!)}
-                    className="block w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 active:opacity-90"
-                  >
-                    <img
-                      src={msg.圖片}
-                      alt="留言附圖"
-                      loading="lazy"
-                      className="max-h-72 w-full object-contain"
-                    />
-                  </button>
-                )}
+                {/* 附加圖片（完整同步不重複下載，點開才懶載入並寫入 IndexedDB，載入後離線仍可看） */}
+                {msg.圖片 && (() => {
+                  const resolvedImg =
+                    msg.圖片 === LAZY_MEDIA_SENTINEL
+                      ? mediaCacheMap[`留言板::${msg.留言ID}`]
+                      : msg.圖片;
+                  const isLoadingThis = loadingMsgImageId === msg.留言ID;
+                  if (resolvedImg) {
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => setLightboxImage(resolvedImg)}
+                        className="block w-full overflow-hidden rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 active:opacity-90"
+                      >
+                        <img
+                          src={resolvedImg}
+                          alt="留言附圖"
+                          loading="lazy"
+                          className="max-h-72 w-full object-contain"
+                        />
+                      </button>
+                    );
+                  }
+                  return (
+                    <button
+                      type="button"
+                      disabled={isLoadingThis}
+                      onClick={() => void handleLoadLazyMessageImage(msg)}
+                      className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-sky-400 dark:border-sky-600 bg-sky-50/70 dark:bg-sky-950/30 px-4 py-3 text-xs font-extrabold text-sky-900 dark:text-sky-200 active:scale-[0.99] disabled:opacity-60"
+                    >
+                      {isLoadingThis ? (
+                        <>
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                          <span>正在下載照片並快取至本機...</span>
+                        </>
+                      ) : (
+                        <>
+                          <ImageIcon className="h-4 w-4" />
+                          <span>點擊載入留言照片（載入後離線仍可看）</span>
+                        </>
+                      )}
+                    </button>
+                  );
+                })()}
               </article>
             );
           })
         )}
       </div>
 
-      {/* 全螢幕圖片預覽燈箱（避開 iPhone 動態島） */}
-      {lightboxImage && (
-        <div
-          className="fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/92 p-4 backdrop-blur-sm"
-          style={{
-            paddingTop: 'calc(1rem + env(safe-area-inset-top))',
-            paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))',
-          }}
-          onClick={() => setLightboxImage(null)}
-        >
-          <button
-            type="button"
-            onClick={() => setLightboxImage(null)}
-            style={{ top: 'calc(0.75rem + env(safe-area-inset-top))' }}
-            className="fixed right-4 flex h-10 w-10 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30"
-            aria-label="關閉圖片預覽"
-          >
-            <X className="h-6 w-6" />
-          </button>
-          <img
-            src={lightboxImage}
-            alt="放大檢視照片"
-            className="max-h-[82dvh] max-w-full rounded-xl object-contain shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          />
-        </div>
-      )}
+      {/* 全螢幕圖片預覽燈箱（透過 Portal 並支援安卓返回鍵關閉） */}
+      <ModalPortal
+        isOpen={Boolean(lightboxImage)}
+        onClose={() => setLightboxImage(null)}
+        variant="lightbox"
+      >
+        {lightboxImage && (
+          <>
+            <button
+              type="button"
+              onClick={() => setLightboxImage(null)}
+              style={{ top: 'calc(0.75rem + env(safe-area-inset-top))' }}
+              className="fixed right-4 flex h-12 w-12 items-center justify-center rounded-full bg-white/25 text-white hover:bg-white/35"
+              aria-label="關閉圖片預覽"
+            >
+              <X className="h-6 w-6" />
+            </button>
+            <img
+              src={lightboxImage}
+              alt="放大檢視照片"
+              className="max-h-[82dvh] max-w-full rounded-xl object-contain shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            />
+          </>
+        )}
+      </ModalPortal>
     </div>
   );
 }

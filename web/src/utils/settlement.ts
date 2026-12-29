@@ -1,4 +1,4 @@
-import type { Expense, Member, Vehicle } from '../types/schema';
+import type { Expense, Member, RepaymentRecord, Vehicle } from '../types/schema';
 
 export interface AutoCarExpense {
   id: string;
@@ -18,7 +18,14 @@ export interface MemberSettlement {
   totalPaid: number;
   totalOwed: number;
   exactOwed: number;
-  net: number; // > 0 應收款，< 0 應付款
+  /** 扣除還款前之原始淨額（> 0 應收，< 0 應付） */
+  originalNet: number;
+  /** 已記錄還款（付款人已轉出） */
+  repaidOut: number;
+  /** 已記錄收款（收款人已收到） */
+  repaidIn: number;
+  /** 納入還款紀錄後的剩餘淨額（> 0 尚待收款，< 0 尚待付款） */
+  net: number;
 }
 
 export interface TransferSuggestion {
@@ -31,17 +38,16 @@ export interface TransferSuggestion {
 export interface SettlementResult {
   autoCarExpenses: AutoCarExpense[];
   memberSummaries: MemberSettlement[];
+  /** 納入已記錄還款後之剩餘轉帳建議 */
   transfers: TransferSuggestion[];
   totalExpenseAmount: number;
   totalCarFareAmount: number;
   grandTotal: number;
+  totalRepaidAmount: number;
   netChecksum: number; // 驗算總和，恆為 0
   warnings: string[];
 }
 
-/**
- * 解析以 " , "（或逗號）分隔的人員 ID 清單
- */
 export function parseSplitMemberIds(raw: string): string[] {
   if (!raw) return [];
   const seen = new Set<string>();
@@ -56,18 +62,11 @@ export function parseSplitMemberIds(raw: string): string[] {
   return list;
 }
 
-/**
- * 依規格序列化指定分攤人員 ID 清單：以 " , " 分隔（例："M01 , M02"）
- */
 export function formatSplitMemberIds(ids: string[]): string {
   const unique = Array.from(new Set(ids.map((s) => s.trim()).filter(Boolean)));
   return unique.join(' , ');
 }
 
-/**
- * 最大餘額法（Hamilton Method）：將精確應攤小數分配為整數元，
- * 確保所有人的 totalOwed 總和嚴格等於 grandTotal，進而保證淨額總和必為 0。
- */
 function roundToExactTotal(
   entries: Array<{ id: string; exact: number }>,
   targetTotal: number,
@@ -87,7 +86,6 @@ function roundToExactTotal(
   const floorSum = floors.reduce((sum, item) => sum + item.floored, 0);
   let diff = Math.round(targetTotal) - floorSum;
 
-  // 依餘數由大到小補 +1（若負值則由小到大減 1），同餘數以 id 穩定排序
   if (diff > 0) {
     const sorted = [...floors].sort((a, b) =>
       b.remainder !== a.remainder ? b.remainder - a.remainder : a.id.localeCompare(b.id),
@@ -113,12 +111,13 @@ function roundToExactTotal(
 }
 
 /**
- * 計算整合車資後的個人淨額總表與最少次數轉帳建議（貪婪配對演算法）
+ * 計算整合車資與「同步還款紀錄」後的個人剩餘淨額總表與最少次數剩餘轉帳建議
  */
 export function calculateSettlement(
   members: Member[],
   vehicles: Vehicle[],
   expenses: Expense[],
+  repayments: RepaymentRecord[] = [],
 ): SettlementResult {
   const memberMap = new Map<string, Member>();
   for (const m of members) {
@@ -127,9 +126,13 @@ export function calculateSettlement(
 
   const paidMap = new Map<string, number>();
   const exactOwedMap = new Map<string, number>();
+  const repaidOutMap = new Map<string, number>();
+  const repaidInMap = new Map<string, number>();
   for (const m of members) {
     paidMap.set(m.人員ID, 0);
     exactOwedMap.set(m.人員ID, 0);
+    repaidOutMap.set(m.人員ID, 0);
+    repaidInMap.set(m.人員ID, 0);
   }
 
   const warnings: string[] = [];
@@ -146,11 +149,15 @@ export function calculateSettlement(
     const hasValidDriver = Boolean(v.主駕駛ID && memberMap.has(v.主駕駛ID));
 
     if (!hasValidDriver) {
-      warnings.push(`車輛「${v.車輛名稱}」有車資 $${fare.toLocaleString()}，但尚未指定有效主駕駛，暫未計入分帳。`);
+      warnings.push(
+        `車輛「${v.車輛名稱}」有車資 $${fare.toLocaleString()}，但尚未指定有效主駕駛，暫未計入分帳。`,
+      );
       continue;
     }
     if (passengers.length === 0) {
-      warnings.push(`車輛「${v.車輛名稱}」有車資 $${fare.toLocaleString()}，但目前無搭乘人員，暫未計入分帳。`);
+      warnings.push(
+        `車輛「${v.車輛名稱}」有車資 $${fare.toLocaleString()}，但目前無搭乘人員，暫未計入分帳。`,
+      );
       continue;
     }
 
@@ -207,9 +214,21 @@ export function calculateSettlement(
     totalExpenseAmount += amount;
   }
 
+  // 3. 納入同步還款紀錄（帳目變動後仍永久保留，並即時扣除剩餘應付）
+  let totalRepaidAmount = 0;
+  for (const rep of repayments) {
+    const amt = Math.round(Number(rep.金額) || 0);
+    if (amt <= 0) continue;
+    if (!memberMap.has(rep.付款人ID) || !memberMap.has(rep.收款人ID)) continue;
+    if (rep.付款人ID === rep.收款人ID) continue;
+
+    repaidOutMap.set(rep.付款人ID, (repaidOutMap.get(rep.付款人ID) || 0) + amt);
+    repaidInMap.set(rep.收款人ID, (repaidInMap.get(rep.收款人ID) || 0) + amt);
+    totalRepaidAmount += amt;
+  }
+
   const grandTotal = totalCarFareAmount + totalExpenseAmount;
 
-  // 3. 以最大餘額法將總應攤正規化為整數元，確保 sum(paid) === sum(owed) === grandTotal 且 sum(net) === 0
   const roundedOwedMap = roundToExactTotal(
     members.map((m) => ({
       id: m.人員ID,
@@ -222,6 +241,11 @@ export function calculateSettlement(
     const totalPaid = paidMap.get(m.人員ID) || 0;
     const totalOwed = roundedOwedMap.get(m.人員ID) || 0;
     const exactOwed = exactOwedMap.get(m.人員ID) || 0;
+    const originalNet = totalPaid - totalOwed;
+    const repaidOut = repaidOutMap.get(m.人員ID) || 0;
+    const repaidIn = repaidInMap.get(m.人員ID) || 0;
+    // 付款人轉出後負債減少 (+repaidOut)；收款人收到後應收減少 (-repaidIn)
+    const net = originalNet + repaidOut - repaidIn;
     return {
       memberId: m.人員ID,
       name: m.姓名,
@@ -229,13 +253,16 @@ export function calculateSettlement(
       totalPaid,
       totalOwed,
       exactOwed,
-      net: totalPaid - totalOwed,
+      originalNet,
+      repaidOut,
+      repaidIn,
+      net,
     };
   });
 
   const netChecksum = memberSummaries.reduce((acc, row) => acc + row.net, 0);
 
-  // 4. 貪婪配對演算法：計算最少筆數轉帳清單
+  // 4. 貪婪配對演算法：計算剩餘最少筆數轉帳清單
   const creditors = memberSummaries
     .filter((s) => s.net > 0)
     .map((s) => ({ memberId: s.memberId, remaining: s.net }));
@@ -246,7 +273,6 @@ export function calculateSettlement(
   const transfers: TransferSuggestion[] = [];
 
   while (creditors.length > 0 && debtors.length > 0) {
-    // 先嘗試尋找金額完全相等的配對（可進一步減少轉帳次數），否則取最大債權與最大債務
     let cIdx = 0;
     let dIdx = 0;
     let foundExact = false;
@@ -304,6 +330,7 @@ export function calculateSettlement(
     totalExpenseAmount,
     totalCarFareAmount,
     grandTotal,
+    totalRepaidAmount,
     netChecksum,
     warnings,
   };

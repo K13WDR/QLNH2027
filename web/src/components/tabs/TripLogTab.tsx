@@ -17,6 +17,7 @@ import { useApp } from '../../context/AppContext';
 import type { TripLogItem, TripLogType } from '../../types/schema';
 import { generateUniqueId } from '../../utils/id';
 import { MemberBadge } from '../layout/MemberBadge';
+import { ModalPortal } from '../common/ModalPortal';
 
 type FilterType = 'ALL' | TripLogType;
 
@@ -99,6 +100,7 @@ export function TripLogTab() {
 
   const [filter, setFilter] = useState<FilterType>('ALL');
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalDirty, setModalDirty] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<{
     類型: TripLogType;
@@ -151,6 +153,7 @@ export function TripLogTab() {
   );
 
   function openNew(defaultType: TripLogType, presetTag?: string) {
+    setModalDirty(false);
     setEditingId(null);
     setDraft({
       類型: defaultType,
@@ -163,6 +166,7 @@ export function TripLogTab() {
   }
 
   function openEdit(item: TripLogItem) {
+    setModalDirty(false);
     const validType: TripLogType =
       item.類型 === '離線地圖' || item.類型 === '參考文章' || item.類型 === '行程記錄'
         ? item.類型
@@ -199,6 +203,7 @@ export function TripLogTab() {
 
     mutateRecord('行程記錄', editingId ? 'patch' : 'upsert', id, payload);
 
+    setModalDirty(false);
     setModalOpen(false);
     showToast(editingId ? '已更新行程資料' : `已新增${LOG_TYPE_META[draft.類型].shortLabel}`);
   }
@@ -232,7 +237,7 @@ export function TripLogTab() {
           <button
             type="button"
             onClick={() => openNew('行程記錄', '撤退備案')}
-            className="rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-extrabold text-white active:scale-95"
+            className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-extrabold text-white active:scale-95"
           >
             + 設撤退點
           </button>
@@ -272,7 +277,7 @@ export function TripLogTab() {
               <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
                 行程記錄、參考文章與離線地圖
               </h2>
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-slate-500 dark:text-slate-600 dark:text-slate-300">
                 集中整理每日時間節點、GPX 軌跡載點與行前雪況攻略（離線皆可查閱）
               </p>
             </div>
@@ -338,8 +343,8 @@ export function TripLogTab() {
       <div className="space-y-3">
         {visibleItems.length === 0 ? (
           <div className="readonly-surface p-8 text-center space-y-2">
-            <Compass className="mx-auto h-8 w-8 text-slate-400" />
-            <p className="text-sm font-bold text-slate-500 dark:text-slate-400">
+            <Compass className="mx-auto h-8 w-8 text-slate-600 dark:text-slate-300" />
+            <p className="text-sm font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
               此分類目前尚無資料，點擊上方按鈕即可新增！
             </p>
           </div>
@@ -361,7 +366,7 @@ export function TripLogTab() {
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${meta.badgeClass}`}
+                        className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold ${meta.badgeClass}`}
                       >
                         {typeKey === '離線地圖' && <MapIcon className="h-3 w-3" />}
                         {typeKey === '參考文章' && <BookOpen className="h-3 w-3" />}
@@ -369,7 +374,7 @@ export function TripLogTab() {
                         {meta.shortLabel}
                       </span>
                       {item.天數或標籤 && (
-                        <span className="rounded-full bg-slate-900/10 dark:bg-white/10 px-2.5 py-0.5 text-[11px] font-extrabold text-slate-800 dark:text-slate-200">
+                        <span className="rounded-full bg-slate-900/10 dark:bg-white/10 px-2.5 py-0.5 text-xs font-extrabold text-slate-800 dark:text-slate-200">
                           {item.天數或標籤}
                         </span>
                       )}
@@ -380,11 +385,11 @@ export function TripLogTab() {
                     </h3>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-1">
+                  <div className="flex shrink-0 items-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => openEdit(item)}
-                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 p-2 text-slate-600 dark:text-slate-300 active:scale-95"
+                      className="icon-btn text-slate-700 dark:text-slate-200"
                       aria-label={`編輯${item.標題}`}
                     >
                       <Edit3 className="h-4 w-4" />
@@ -392,7 +397,7 @@ export function TripLogTab() {
                     <button
                       type="button"
                       onClick={() => handleDelete(item)}
-                      className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white/80 dark:bg-slate-900/80 p-2 text-rose-600 dark:text-rose-400 active:scale-95"
+                      className="icon-btn text-rose-700 dark:text-rose-400"
                       aria-label={`刪除${item.標題}`}
                     >
                       <Trash2 className="h-4 w-4" />
@@ -447,7 +452,7 @@ export function TripLogTab() {
                 )}
 
                 {/* 底部作者與更新時間 */}
-                <div className="flex items-center justify-between gap-2 border-t border-black/10 dark:border-white/10 pt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                <div className="flex items-center justify-between gap-2 border-t border-black/10 dark:border-white/10 pt-2 text-xs text-slate-500 dark:text-slate-600 dark:text-slate-300">
                   <div className="flex items-center gap-1.5">
                     <span>整理：</span>
                     <MemberBadge
@@ -465,24 +470,32 @@ export function TripLogTab() {
         )}
       </div>
 
-      {/* 新增／編輯 Modal */}
-      {modalOpen && (
-        <div className="modal-backdrop">
-          <div className="modal-sheet">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-                {editingId ? `編輯${activeMeta.shortLabel}` : `新增${activeMeta.shortLabel}`}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-lg p-1.5 text-slate-500"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      {/* 新增／編輯 Modal（透過 Portal 渲染） */}
+      <ModalPortal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        isDirty={modalDirty}
+      >
+        <div className="modal-sheet">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+            <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+              {editingId ? `編輯${activeMeta.shortLabel}` : `新增${activeMeta.shortLabel}`}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="flex h-12 w-12 items-center justify-center rounded-xl text-slate-600 dark:text-slate-300"
+              aria-label="關閉"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
 
-            <form onSubmit={handleSave} className="mt-4 space-y-3.5">
+          <form
+            onSubmit={handleSave}
+            onChange={() => setModalDirty(true)}
+            className="mt-4 space-y-3.5"
+          >
               {/* 類型切換 */}
               <div>
                 <label className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">
@@ -523,7 +536,7 @@ export function TripLogTab() {
                       key={tag}
                       type="button"
                       onClick={() => setDraft({ ...draft, 天數或標籤: tag })}
-                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                         draft.天數或標籤 === tag
                           ? 'bg-sky-600 text-white dark:bg-sky-400 dark:text-slate-950'
                           : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300'
@@ -601,8 +614,7 @@ export function TripLogTab() {
               </div>
             </form>
           </div>
-        </div>
-      )}
+      </ModalPortal>
     </div>
   );
 }

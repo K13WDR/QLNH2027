@@ -17,7 +17,9 @@ import { getCarPalette } from '../../constants/colors';
 import { useApp } from '../../context/AppContext';
 import type { GroupGear } from '../../types/schema';
 import { generateUniqueId } from '../../utils/id';
+import { calculateAllMembersWeights } from '../../utils/weight';
 import { MemberBadge } from '../layout/MemberBadge';
+import { ModalPortal } from '../common/ModalPortal';
 
 const STATUS_OPTIONS = ['已確認', '待整備', '充電中', '已購買', '行前採買', '車上常備', '租借中', '缺件'];
 
@@ -34,6 +36,7 @@ export function GroupGearTab() {
 
   // 新增／編輯公裝彈窗
   const [modalOpen, setModalOpen] = useState(false);
+  const [modalDirty, setModalDirty] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Omit<GroupGear, '公裝ID'>>({
     分類: '雪季營帳',
@@ -73,37 +76,17 @@ export function GroupGearTab() {
     [groupGear, vehicles],
   );
 
-  // 各員體力配重統計（負責公裝件數 + 公裝重量 + 個人裝備重量 = 總負重）
-  const memberWeightStats = useMemo(() => {
-    const list = members.map((m) => {
-      let gearCount = 0;
-      let groupWeightG = 0;
-      for (const g of groupGear) {
-        if (g.裝備負責人ID === m.人員ID) {
-          gearCount += 1;
-          groupWeightG += (Number(g.單件重量g) || 0) * Math.max(1, Number(g.需求數量) || 1);
-        }
-      }
-      let primaryWeightG = 0;
-      let backupWeightG = 0;
-      for (const pe of data.個人裝備填寫) {
-        if (pe.人員ID === m.人員ID) {
-          primaryWeightG += Number(pe.主裝備重量g) || 0;
-          backupWeightG += Number(pe.備用裝備重量g) || 0;
-        }
-      }
-      return {
-        member: m,
-        gearCount,
-        groupWeightG,
-        primaryWeightG,
-        backupWeightG,
-        totalWeightG: groupWeightG + primaryWeightG + backupWeightG,
-      };
-    });
-    const maxWeightG = Math.max(1, ...list.map((x) => x.totalWeightG));
-    return { list, maxWeightG };
-  }, [members, groupGear, data.個人裝備填寫]);
+  // 各員體力配重統計（與個裝頁共用 calculateAllMembersWeights：公裝 + 主裝 + 備用 + 餐食）
+  const memberWeightStats = useMemo(
+    () =>
+      calculateAllMembersWeights(
+        members,
+        data.個人裝備填寫,
+        groupGear,
+        data.餐食規劃,
+      ),
+    [members, data.個人裝備填寫, groupGear, data.餐食規劃],
+  );
 
   const totalOut = groupGear.filter((g) => g.已帶出).length;
   const totalBack = groupGear.filter((g) => g.已帶回).length;
@@ -119,6 +102,7 @@ export function GroupGearTab() {
   }
 
   function openNewModal() {
+    setModalDirty(false);
     setEditingId(null);
     setDraft({
       分類: '雪季營帳',
@@ -137,6 +121,7 @@ export function GroupGearTab() {
   }
 
   function openEditModal(item: GroupGear) {
+    setModalDirty(false);
     setEditingId(item.公裝ID);
     setDraft({
       分類: item.分類,
@@ -164,6 +149,7 @@ export function GroupGearTab() {
       需求數量: Math.max(1, Number(draft.需求數量) || 1),
       單件重量g: Math.max(0, Number(draft.單件重量g) || 0),
     });
+    setModalDirty(false);
     setModalOpen(false);
     showToast(editingId ? '已更新公裝資料' : '已新增團體公裝');
   }
@@ -196,7 +182,7 @@ export function GroupGearTab() {
           className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-extrabold transition-all ${
             viewMode === 'carChecklist'
               ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-sky-300 shadow-sm'
-              : 'text-slate-600 dark:text-slate-400'
+              : 'text-slate-600 dark:text-slate-600 dark:text-slate-300'
           }`}
         >
           <Truck className="h-4 w-4" />
@@ -208,7 +194,7 @@ export function GroupGearTab() {
           className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-extrabold transition-all ${
             viewMode === 'allAssign'
               ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-sky-300 shadow-sm'
-              : 'text-slate-600 dark:text-slate-400'
+              : 'text-slate-600 dark:text-slate-600 dark:text-slate-300'
           }`}
         >
           <ClipboardList className="h-4 w-4" />
@@ -287,14 +273,14 @@ export function GroupGearTab() {
                 >
                   {/* 車輛頂部進度摘要 */}
                   <div className={`px-4 py-3 space-y-2 ${palette.headerBg}`}>
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Car className={`h-5 w-5 shrink-0 ${palette.badgeText}`} />
-                        <h3 className={`text-base font-extrabold truncate ${palette.badgeText}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2 min-w-0 flex-1">
+                        <Car className={`h-5 w-5 mt-0.5 shrink-0 ${palette.badgeText}`} />
+                        <h3 className={`text-base font-extrabold leading-snug line-clamp-2 break-words ${palette.badgeText}`}>
                           {vehicle.車輛名稱}
                         </h3>
                       </div>
-                      <span className="shrink-0 rounded-full bg-white/80 dark:bg-slate-900/80 px-2.5 py-0.5 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                      <span className="shrink-0 rounded-full bg-white/85 dark:bg-slate-900/80 px-2.5 py-0.5 text-xs font-extrabold text-slate-800 dark:text-slate-100">
                         共 {total} 件
                       </span>
                     </div>
@@ -354,19 +340,19 @@ export function GroupGearTab() {
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0 space-y-1">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-[11px] font-bold text-slate-400">
+                                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
                                   {item.公裝ID}
                                 </span>
-                                <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs font-bold text-slate-600 dark:text-slate-300">
                                   {item.分類}
                                 </span>
                                 {item.雪季必備 && (
-                                  <span className="inline-flex items-center gap-0.5 rounded bg-sky-100 dark:bg-sky-900/70 px-1.5 py-0.5 text-[11px] font-extrabold text-sky-800 dark:text-sky-200">
+                                  <span className="inline-flex items-center gap-0.5 rounded bg-sky-100 dark:bg-sky-900/70 px-1.5 py-0.5 text-xs font-extrabold text-sky-800 dark:text-sky-200">
                                     <Snowflake className="h-3 w-3" />
                                     必備
                                   </span>
                                 )}
-                                <span className="rounded bg-amber-100 dark:bg-amber-900/50 px-1.5 py-0.5 text-[11px] font-extrabold text-amber-900 dark:text-amber-200">
+                                <span className="rounded bg-amber-100 dark:bg-amber-900/50 px-1.5 py-0.5 text-xs font-extrabold text-amber-900 dark:text-amber-200">
                                   x{item.需求數量}
                                 </span>
                               </div>
@@ -374,7 +360,7 @@ export function GroupGearTab() {
                                 {item.裝備項目}
                               </h4>
                               {item.規格備註 && (
-                                <p className="text-xs text-slate-500 dark:text-slate-400">
+                                <p className="text-xs text-slate-500 dark:text-slate-600 dark:text-slate-300">
                                   {item.規格備註}
                                 </p>
                               )}
@@ -386,7 +372,7 @@ export function GroupGearTab() {
                                 members={members}
                                 vehicles={vehicles}
                               />
-                              <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                              <span className="text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
                                 {item.攜帶狀態 || '未標註'}
                               </span>
                             </div>
@@ -479,7 +465,7 @@ export function GroupGearTab() {
             </div>
 
             <div className="space-y-2">
-              <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              <div className="text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
                 各車載運件數
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -507,34 +493,42 @@ export function GroupGearTab() {
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
                 <span className="inline-flex items-center gap-1">
                   <Scale className="h-3.5 w-3.5" />
-                  全隊體力配重（負責公裝 + 個人裝備）
+                  全隊體力配重（公裝 + 個人裝備 + 餐食）
                 </span>
                 <span>總負重</span>
               </div>
               <div className="space-y-2">
                 {memberWeightStats.list.map(
-                  ({ member, gearCount, groupWeightG, primaryWeightG, backupWeightG, totalWeightG }) => {
+                  ({
+                    member,
+                    groupGearCount,
+                    groupWeightG,
+                    primaryWeightG,
+                    backupWeightG,
+                    mealWeightG,
+                    totalWeightG,
+                  }) => {
                     const pct = Math.round((totalWeightG / memberWeightStats.maxWeightG) * 100);
                     return (
                       <div
                         key={member.人員ID}
-                        className="rounded-xl bg-white/80 dark:bg-slate-950/50 p-2 space-y-1 border border-slate-200 dark:border-slate-800"
+                        className="rounded-xl bg-white/80 dark:bg-slate-950/50 p-2.5 space-y-1.5 border border-slate-200 dark:border-slate-800"
                       >
                         <div className="flex items-center justify-between gap-2 text-xs">
-                          <div className="flex items-center gap-1.5 min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5 min-w-0">
                             <MemberBadge
                               memberId={member.人員ID}
                               members={members}
                               vehicles={vehicles}
                             />
-                            <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                              公裝 {gearCount} 件
+                            <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                              公裝 {groupGearCount} 件
                             </span>
                           </div>
-                          <div className="text-right font-extrabold text-slate-900 dark:text-white shrink-0">
+                          <div className="text-right font-extrabold text-slate-900 dark:text-white shrink-0 tabular-nums">
                             {(totalWeightG / 1000).toFixed(2)} kg
                           </div>
                         </div>
@@ -544,10 +538,13 @@ export function GroupGearTab() {
                             style={{ width: `${totalWeightG > 0 ? Math.max(6, pct) : 0}%` }}
                           />
                         </div>
-                        <div className="flex justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 tabular-nums">
                           <span>公裝 {(groupWeightG / 1000).toFixed(2)} kg</span>
                           <span>主裝 {(primaryWeightG / 1000).toFixed(2)} kg</span>
                           <span>備用 {(backupWeightG / 1000).toFixed(2)} kg</span>
+                          <span className="text-amber-800 dark:text-amber-300">
+                            餐食 {(mealWeightG / 1000).toFixed(2)} kg
+                          </span>
                         </div>
                       </div>
                     );
@@ -617,12 +614,12 @@ export function GroupGearTab() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-[11px] font-bold text-slate-400">{item.公裝ID}</span>
-                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{item.公裝ID}</span>
+                        <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs font-bold text-slate-600 dark:text-slate-300">
                           {item.分類}
                         </span>
                         {item.雪季必備 && (
-                          <span className="rounded bg-sky-100 dark:bg-sky-900/70 px-1.5 py-0.5 text-[11px] font-extrabold text-sky-800 dark:text-sky-200">
+                          <span className="rounded bg-sky-100 dark:bg-sky-900/70 px-1.5 py-0.5 text-xs font-extrabold text-sky-800 dark:text-sky-200">
                             ★ 必備
                           </span>
                         )}
@@ -630,7 +627,7 @@ export function GroupGearTab() {
                           需求 x{item.需求數量}
                         </span>
                         {Number(item.單件重量g) > 0 && (
-                          <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                          <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs font-bold text-slate-600 dark:text-slate-300">
                             <Scale className="h-3 w-3" />
                             {(
                               ((Number(item.單件重量g) || 0) * Math.max(1, Number(item.需求數量) || 1)) /
@@ -644,16 +641,16 @@ export function GroupGearTab() {
                         {item.裝備項目}
                       </h4>
                       {item.規格備註 && (
-                        <p className="text-xs text-slate-500 dark:text-slate-400">
+                        <p className="text-xs text-slate-500 dark:text-slate-600 dark:text-slate-300">
                           {item.規格備註}
                         </p>
                       )}
                     </div>
-                    <div className="flex shrink-0 items-center gap-1">
+                    <div className="flex shrink-0 items-center gap-2.5">
                       <button
                         type="button"
                         onClick={() => openEditModal(item)}
-                        className="rounded-lg border border-slate-200 dark:border-slate-700 p-1.5 text-slate-600 dark:text-slate-300"
+                        className="icon-btn text-slate-700 dark:text-slate-200"
                         aria-label={`編輯${item.裝備項目}`}
                       >
                         <Edit3 className="h-4 w-4" />
@@ -661,7 +658,7 @@ export function GroupGearTab() {
                       <button
                         type="button"
                         onClick={() => deleteItem(item)}
-                        className="rounded-lg border border-slate-200 dark:border-slate-700 p-1.5 text-rose-600 dark:text-rose-400"
+                        className="icon-btn text-rose-700 dark:text-rose-400"
                         aria-label={`刪除${item.裝備項目}`}
                       >
                         <Trash2 className="h-4 w-4" />
@@ -672,7 +669,7 @@ export function GroupGearTab() {
                   {/* 行前快速指派三欄下拉（欄位級 patch） */}
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <div>
-                      <label className="mb-1 block text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      <label className="mb-1 block text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
                         裝備負責人
                       </label>
                       <select
@@ -694,7 +691,7 @@ export function GroupGearTab() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      <label className="mb-1 block text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
                         攜帶車輛
                       </label>
                       <select
@@ -716,7 +713,7 @@ export function GroupGearTab() {
                     </div>
 
                     <div>
-                      <label className="mb-1 block text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                      <label className="mb-1 block text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
                         攜帶狀態
                       </label>
                       <select
@@ -743,24 +740,32 @@ export function GroupGearTab() {
         </div>
       )}
 
-      {/* 新增／編輯公裝 Modal */}
-      {modalOpen && (
-        <div className="modal-backdrop">
-          <div className="modal-sheet">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-                {editingId ? '編輯團體公裝' : '新增團體公裝'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setModalOpen(false)}
-                className="rounded-lg p-1.5 text-slate-500"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      {/* 新增／編輯公裝 Modal（透過 Portal 渲染） */}
+      <ModalPortal
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        isDirty={modalDirty}
+      >
+        <div className="modal-sheet">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+            <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+              {editingId ? '編輯團體公裝' : '新增團體公裝'}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setModalOpen(false)}
+              className="flex h-12 w-12 items-center justify-center rounded-xl text-slate-600 dark:text-slate-300"
+              aria-label="關閉"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
 
-            <form onSubmit={saveModal} className="mt-4 space-y-3">
+          <form
+            onSubmit={saveModal}
+            onChange={() => setModalDirty(true)}
+            className="mt-4 space-y-3"
+          >
               <div className="grid grid-cols-3 gap-3">
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
@@ -906,8 +911,7 @@ export function GroupGearTab() {
               </div>
             </form>
           </div>
-        </div>
-      )}
+      </ModalPortal>
     </div>
   );
 }

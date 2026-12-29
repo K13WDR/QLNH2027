@@ -31,17 +31,21 @@ import {
 import { createMockData } from '../constants/mockData';
 import {
   clearAllIDBData,
+  getMediaFromIDB,
   getMeta,
+  loadAllMediaFromIDB,
   loadAllSheetsFromIDB,
   loadSyncQueue,
   replaceSyncQueue,
   saveAllSheetsToIDB,
+  saveMediaToIDB,
   saveSingleSheetToIDB,
   setMeta,
 } from '../db/idb';
 import {
   checkGasLastUpdated,
   fetchAllSheetsFromGas,
+  fetchMediaFromGas,
   GasApiError,
   pushOperationsToGas,
 } from '../services/api';
@@ -51,12 +55,13 @@ import {
   mergeOperationIntoQueue,
   replayQueueOnSnapshot,
 } from '../services/syncEngine';
-import type {
-  AllSheetsData,
-  BoardMessage,
-  SyncAction,
-  SyncOperation,
-  WritableSheetName,
+import {
+  LAZY_MEDIA_SENTINEL,
+  type AllSheetsData,
+  type BoardMessage,
+  type SyncAction,
+  type SyncOperation,
+  type WritableSheetName,
 } from '../types/schema';
 import {
   getNotificationSupportStatus,
@@ -87,11 +92,16 @@ interface AppContextValue {
   needsIdentity: boolean;
   rememberIdentity: boolean;
   syncQueue: SyncOperation[];
+  failedSyncOps: SyncOperation[];
+  deletedConflictNotice: string | null;
   syncState: SyncState;
   syncError: string | null;
   lastSyncedAt: string | null;
   myMemberId: string;
   theme: 'light' | 'dark';
+  snowMode: boolean;
+  wakeLockActive: boolean;
+  wakeLockUnsupported: boolean;
   settledTransfers: Record<string, boolean>;
   toastMessage: string | null;
 
@@ -103,6 +113,14 @@ interface AppContextValue {
   notificationStatus: NotificationSupportStatus;
   notificationsEnabled: boolean;
   incomingBanner: IncomingBoardBanner | null;
+
+  // 圖片懶載入與離線快取（key 格式："留言板::MSG_xxx" 或 "分帳明細::E_xxx"）
+  mediaCacheMap: Record<string, string>;
+  loadMedia: (
+    sheet: '留言板' | '分帳明細',
+    keyValue: string,
+    inlineVal?: string,
+  ) => Promise<string>;
 
   // Actions
   mutateRecord: (
@@ -119,13 +137,17 @@ interface AppContextValue {
   configureBackend: (url: string, code: string, profileName?: string) => Promise<boolean>;
   switchTripProfile: (profile: TripProfile) => Promise<boolean>;
   removeTripProfile: (profileId: string) => void;
-  switchToMockMode: () => Promise<void>;
+  switchToMockMode: () => Promise<boolean>;
   resetMockData: () => Promise<void>;
+  discardFailedOp: (opId: string) => void;
+  discardAllFailedOps: () => void;
+  dismissDeletedConflictNotice: () => void;
   logoutAndClearAllLocalData: (clearProfiles?: boolean) => Promise<void>;
   setMyMemberId: (memberId: string, remember?: boolean) => void;
   dismissIdentityPrompt: () => void;
   openIdentityPicker: () => void;
   toggleTheme: () => void;
+  toggleSnowMode: () => Promise<void>;
   toggleSettledTransfer: (transferId: string) => void;
   showToast: (msg: string) => void;
   markBoardRead: () => void;
@@ -149,6 +171,7 @@ const EMPTY_DATA: AllSheetsData = {
   行程記錄: [],
   餐食規劃: [],
   訂餐租借: [],
+  還款紀錄: [],
 };
 
 function normalizeAllSheets(raw: Partial<AllSheetsData> | null | undefined): AllSheetsData {
@@ -164,6 +187,7 @@ function normalizeAllSheets(raw: Partial<AllSheetsData> | null | undefined): All
     行程記錄: Array.isArray(raw?.行程記錄) ? raw.行程記錄 : [],
     餐食規劃: Array.isArray(raw?.餐食規劃) ? raw.餐食規劃 : [],
     訂餐租借: Array.isArray(raw?.訂餐租借) ? raw.訂餐租借 : [],
+    還款紀錄: Array.isArray(raw?.還款紀錄) ? raw.還款紀錄 : [],
   };
 }
 
@@ -185,10 +209,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   const [tripProfiles, setTripProfiles] = useState<TripProfile[]>(() => getSavedTripProfiles());
   const [syncQueue, setSyncQueue] = useState<SyncOperation[]>([]);
+  const [deletedConflictNotice, setDeletedConflictNotice] = useState<string | null>(null);
   const [syncState, setSyncState] = useState<SyncState>('idle');
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [theme, setTheme] = useState<'light' | 'dark'>(() => getSavedTheme());
+  const [snowMode, setSnowMode] = useState<boolean>(false);
+  const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
+  const [wakeLockUnsupported, setWakeLockUnsupported] = useState<boolean>(false);
+  const wakeLockSentinelRef = useRef<{ release: () => Promise<void> } | null>(null);
   const [settledTransfers, setSettledTransfers] = useState<Record<string, boolean>>(() =>
     getSavedSettledTransfers(),
   );
@@ -203,6 +232,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     () => getSavedNotificationsEnabled() && getNotificationSupportStatus() === 'granted',
   );
   const [incomingBanner, setIncomingBanner] = useState<IncomingBoardBanner | null>(null);
+  const [mediaCacheMap, setMediaCacheMap] = useState<Record<string, string>>({});
+  const mediaCacheRef = useRef<Record<string, string>>({});
+  mediaCacheRef.current = mediaCacheMap;
 
   const isMockMode = !gasUrl;
   const dataRef = useRef(data);
@@ -236,6 +268,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     data.人員.length > 0 &&
     (forceIdentityOpen || (!hasValidIdentity && !identityDismissed));
 
+  const failedSyncOps = useMemo(
+    () => syncQueue.filter((op) => Boolean(op.lastError)),
+    [syncQueue],
+  );
+
   // 計算未讀留言數（排除自己發的留言）
   const readSet = useMemo(() => new Set(readMessageIds), [readMessageIds]);
   const unreadBoardCount = useMemo(() => {
@@ -265,6 +302,89 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const toggleTheme = useCallback(() => {
     setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
   }, []);
+
+  // 雪地操作模式（大按鈕、高對比、Screen Wake Lock 防休眠；不支援 Wake Lock 時主動提醒）
+  const acquireWakeLock = useCallback(async (notifyOnUnsupported: boolean) => {
+    const nav = navigator as Navigator & {
+      wakeLock?: {
+        request: (type: 'screen') => Promise<{
+          release: () => Promise<void>;
+          addEventListener?: (evt: string, fn: () => void) => void;
+        }>;
+      };
+    };
+
+    if (!nav.wakeLock || typeof nav.wakeLock.request !== 'function') {
+      setWakeLockActive(false);
+      setWakeLockUnsupported(true);
+      if (notifyOnUnsupported) {
+        showToast('此瀏覽器不支援防休眠（Wake Lock），已啟用雪地高對比大按鈕，請手動調長螢幕休眠');
+      }
+      return;
+    }
+
+    try {
+      const sentinel = await nav.wakeLock.request('screen');
+      wakeLockSentinelRef.current = sentinel;
+      setWakeLockActive(true);
+      setWakeLockUnsupported(false);
+      sentinel.addEventListener?.('release', () => {
+        setWakeLockActive(false);
+      });
+    } catch {
+      setWakeLockActive(false);
+      setWakeLockUnsupported(true);
+      if (notifyOnUnsupported) {
+        showToast('無法鎖定螢幕常亮（可能受低電量模式限制），已啟用雪地大按鈕高對比模式');
+      }
+    }
+  }, [showToast]);
+
+  const releaseWakeLock = useCallback(async () => {
+    if (wakeLockSentinelRef.current) {
+      try {
+        await wakeLockSentinelRef.current.release();
+      } catch {
+        // ignore
+      }
+      wakeLockSentinelRef.current = null;
+    }
+    setWakeLockActive(false);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('snow-mode', snowMode);
+    if (!snowMode) {
+      void releaseWakeLock();
+      setWakeLockUnsupported(false);
+      return;
+    }
+
+    const onVis = () => {
+      if (document.visibilityState === 'visible') {
+        void acquireWakeLock(false);
+      }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      void releaseWakeLock();
+    };
+  }, [snowMode, acquireWakeLock, releaseWakeLock]);
+
+  const toggleSnowMode = useCallback(async () => {
+    if (!snowMode) {
+      setSnowMode(true);
+      await acquireWakeLock(true);
+      if (!wakeLockUnsupported) {
+        showToast('已開啟雪地操作模式（大按鈕・高對比・螢幕不休眠）');
+      }
+    } else {
+      setSnowMode(false);
+      await releaseWakeLock();
+      showToast('已關閉雪地操作模式');
+    }
+  }, [snowMode, acquireWakeLock, releaseWakeLock, wakeLockUnsupported, showToast]);
 
   const setMyMemberId = useCallback((memberId: string, remember = true) => {
     setMyMemberIdState(memberId);
@@ -478,23 +598,60 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         let serverTime = new Date().toISOString();
         let nextLastUpdated = remoteLastUpdatedRef.current;
 
+        let succeededCount = 0;
+        let failedCount = 0;
+        const deletedSheets: string[] = [];
+
         if (snapshotQueue.length > 0) {
-          const postRes = await pushOperationsToGas(targetUrl, targetPasscode, snapshotQueue, true);
+          // 完整同步開啟 omitMedia=true，避免每次都重複下載所有 base64 照片
+          const postRes = await pushOperationsToGas(
+            targetUrl,
+            targetPasscode,
+            snapshotQueue,
+            true,
+            true,
+          );
           serverTime = postRes.serverTime || serverTime;
           if (postRes.lastUpdated) nextLastUpdated = postRes.lastUpdated;
           if (postRes.data) {
             remoteData = normalizeAllSheets(postRes.data);
           }
 
-          const sentIds = new Set(snapshotQueue.map((o) => o.opId));
-          const remaining = queueRef.current.filter((o) => !sentIds.has(o.opId));
+          // 逐筆檢查後端 results：只有 ok===true 才移出 syncQueue；
+          // NOT_FOUND_DELETED 移出佇列並通知「資料已被刪除」；其餘失敗保留佇列並記錄原因供重試
+          const resultMap = new Map((postRes.results || []).map((r) => [r.opId, r]));
+          const snapshotIdSet = new Set(snapshotQueue.map((o) => o.opId));
+          const updatedFailedOps: SyncOperation[] = [];
+
+          for (const op of snapshotQueue) {
+            const r = resultMap.get(op.opId);
+            if (r && r.ok) {
+              succeededCount += 1;
+            } else if (r && r.error === 'NOT_FOUND_DELETED') {
+              deletedSheets.push(`${op.sheet}(${op.keyValue})`);
+            } else {
+              failedCount += 1;
+              updatedFailedOps.push({
+                ...op,
+                lastError: r?.message || r?.error || '伺服器未回傳寫入確認',
+                errorCode: r?.error || 'SYNC_OP_FAILED',
+                failedAt: Date.now(),
+              });
+            }
+          }
+
+          // 保留同步期間使用者新產生的佇列操作，並把失敗項目排在最前
+          const newlyAddedDuringSync = queueRef.current.filter((o) => !snapshotIdSet.has(o.opId));
+          const remaining = [...updatedFailedOps, ...newlyAddedDuringSync];
           await replaceSyncQueue(remaining);
           setSyncQueue(remaining);
           queueRef.current = remaining;
         }
 
         if (!remoteData) {
-          const getRes = await fetchAllSheetsFromGas(targetUrl, targetPasscode);
+          const getRes = await fetchAllSheetsFromGas(targetUrl, targetPasscode, {
+            omitMedia: true,
+          });
           remoteData = normalizeAllSheets(getRes.data);
           serverTime = getRes.serverTime;
           if (getRes.lastUpdated) nextLastUpdated = getRes.lastUpdated;
@@ -510,15 +667,34 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         setLastSyncedAt(serverTime);
         await setMeta('lastSyncedAt', serverTime);
         setNeedsPasscode(false);
+
+        if (deletedSheets.length > 0) {
+          setDeletedConflictNotice(
+            `以下項目已在雲端被其他隊友刪除，您的修改已略過並刷新最新資料：${deletedSheets.join('、')}`,
+          );
+        }
+
+        if (failedCount > 0) {
+          setSyncState('error');
+          setSyncError(`有 ${failedCount} 筆同步失敗，已保留於待同步佇列，請檢視原因並重試`);
+          if (!silent) {
+            showToast(`完成 ${succeededCount} 筆，另有 ${failedCount} 筆失敗待重試`);
+          }
+          return false;
+        }
+
         setSyncState('idle');
         setSyncError(null);
 
-        if (!silent && snapshotQueue.length > 0) {
-          showToast(`已同步 ${snapshotQueue.length} 筆異動並更新最新資料`);
+        if (!silent && succeededCount > 0) {
+          showToast(`已同步 ${succeededCount} 筆異動並更新最新資料`);
         }
         return true;
       } catch (err) {
-        if (err instanceof GasApiError && err.code === 'UNAUTHORIZED') {
+        if (err instanceof GasApiError && err.code === 'PASSCODE_NOT_CONFIGURED') {
+          setNeedsPasscode(true);
+          setSyncError(err.message);
+        } else if (err instanceof GasApiError && err.code === 'UNAUTHORIZED') {
           setNeedsPasscode(true);
           setSyncError('通關密語錯誤，請重新輸入');
         } else if (!silent) {
@@ -540,15 +716,19 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
     async function boot() {
       try {
-        const [cachedData, cachedQueue, cachedSyncAt, cachedRemoteUpdated] = await Promise.all([
-          loadAllSheetsFromIDB(),
-          loadSyncQueue(),
-          getMeta<string>('lastSyncedAt'),
-          getMeta<string>('remoteLastUpdated'),
-        ]);
+        const [cachedData, cachedQueue, cachedSyncAt, cachedRemoteUpdated, cachedMedia] =
+          await Promise.all([
+            loadAllSheetsFromIDB(),
+            loadSyncQueue(),
+            getMeta<string>('lastSyncedAt'),
+            getMeta<string>('remoteLastUpdated'),
+            loadAllMediaFromIDB(),
+          ]);
 
         if (cancelled) return;
 
+        setMediaCacheMap(cachedMedia);
+        mediaCacheRef.current = cachedMedia;
         setSyncQueue(cachedQueue);
         queueRef.current = cachedQueue;
         if (cachedSyncAt) setLastSyncedAt(cachedSyncAt);
@@ -662,6 +842,27 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       dataRef.current = nextData;
       setData(nextData);
 
+      // 本機上傳照片時同步寫入 mediaCache，之後 omitMedia 同步回傳 sentinel 時仍能離線秒開
+      if (op !== 'delete' && patch) {
+        const mediaVal =
+          sheet === '留言板'
+            ? patch.圖片
+            : sheet === '分帳明細'
+              ? patch.收據照片
+              : undefined;
+        if (
+          typeof mediaVal === 'string' &&
+          mediaVal &&
+          mediaVal !== LAZY_MEDIA_SENTINEL &&
+          (mediaVal.startsWith('data:image/') || mediaVal.startsWith('http'))
+        ) {
+          const cacheKey = `${sheet}::${keyValue}`;
+          setMediaCacheMap((prev) => ({ ...prev, [cacheKey]: mediaVal }));
+          mediaCacheRef.current[cacheKey] = mediaVal;
+          void saveMediaToIDB(cacheKey, mediaVal);
+        }
+      }
+
       if (sheet === '留言板' && op !== 'delete') {
         if (!knownMessageIdsRef.current) knownMessageIdsRef.current = new Set();
         knownMessageIdsRef.current.add(keyValue);
@@ -772,24 +973,67 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [showToast],
   );
 
-  const switchToMockMode = useCallback(async () => {
+  const switchToMockMode = useCallback(async (): Promise<boolean> => {
+    if (queueRef.current.length > 0) {
+      const ok = window.confirm(
+        `⚠ 目前還有 ${queueRef.current.length} 筆離線資料尚未同步！切換至展示模式將會清除這些暫存異動，確定要繼續嗎？`,
+      );
+      if (!ok) return false;
+    }
     saveGasUrl('');
     setGasUrl('');
     setNeedsPasscode(false);
     setSyncError(null);
+    setDeletedConflictNotice(null);
     remoteLastUpdatedRef.current = '';
     const mock = createMockData();
     knownMessageIdsRef.current = new Set(mock.留言板.map((m) => m.留言ID));
     await clearAllIDBData();
     await saveAllSheetsToIDB(mock);
     setData(mock);
+    setMediaCacheMap({});
+    mediaCacheRef.current = {};
     setSyncQueue([]);
     queueRef.current = [];
     saveMyMemberId('', true);
     setMyMemberIdState('');
     setIdentityDismissed(false);
     showToast('已切換至內建展示模式（Mock Data）');
+    return true;
   }, [showToast]);
+
+  const discardFailedOp = useCallback(
+    (opId: string) => {
+      const next = queueRef.current.filter((o) => o.opId !== opId);
+      queueRef.current = next;
+      setSyncQueue(next);
+      void replaceSyncQueue(next);
+      if (!next.some((o) => o.lastError)) {
+        setSyncError(null);
+        setSyncState('idle');
+      }
+      showToast('已移除該筆失敗佇列，建議點「同步」拉回最新雲端資料');
+    },
+    [showToast],
+  );
+
+  const discardAllFailedOps = useCallback(() => {
+    if (!window.confirm('確定要放棄所有同步失敗的項目並重新拉取雲端資料嗎？')) return;
+    const next = queueRef.current.filter((o) => !o.lastError);
+    queueRef.current = next;
+    setSyncQueue(next);
+    void replaceSyncQueue(next);
+    setSyncError(null);
+    setSyncState('idle');
+    showToast('已清除失敗項目');
+    if (gasUrl && passcode && navigator.onLine) {
+      void syncNow();
+    }
+  }, [gasUrl, passcode, syncNow, showToast]);
+
+  const dismissDeletedConflictNotice = useCallback(() => {
+    setDeletedConflictNotice(null);
+  }, []);
 
   const resetMockData = useCallback(async () => {
     const mock = createMockData();
@@ -797,6 +1041,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     await clearAllIDBData();
     await saveAllSheetsToIDB(mock);
     setData(mock);
+    setMediaCacheMap({});
+    mediaCacheRef.current = {};
     setSyncQueue([]);
     queueRef.current = [];
     saveMyMemberId('', true);
@@ -815,6 +1061,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       knownMessageIdsRef.current = null;
       remoteLastUpdatedRef.current = '';
       setData(EMPTY_DATA);
+      setMediaCacheMap({});
+      mediaCacheRef.current = {};
       setSyncQueue([]);
       queueRef.current = [];
       setPasscode('');
@@ -842,6 +1090,58 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     [gasUrl, showToast],
   );
 
+  const loadMedia = useCallback(
+    async (
+      sheet: '留言板' | '分帳明細',
+      keyValue: string,
+      inlineVal?: string,
+    ): Promise<string> => {
+      const cacheKey = `${sheet}::${keyValue}`;
+
+      // 1. 若 inline 已是完整圖片（本地剛上傳或 Mock 模式）
+      if (inlineVal && inlineVal !== LAZY_MEDIA_SENTINEL) {
+        if (!mediaCacheRef.current[cacheKey]) {
+          setMediaCacheMap((prev) => ({ ...prev, [cacheKey]: inlineVal }));
+          mediaCacheRef.current[cacheKey] = inlineVal;
+          void saveMediaToIDB(cacheKey, inlineVal);
+        }
+        return inlineVal;
+      }
+
+      // 2. 記憶體快取
+      if (mediaCacheRef.current[cacheKey]) {
+        return mediaCacheRef.current[cacheKey];
+      }
+
+      // 3. IndexedDB 離線快取
+      const idbHit = await getMediaFromIDB(cacheKey);
+      if (idbHit) {
+        setMediaCacheMap((prev) => ({ ...prev, [cacheKey]: idbHit }));
+        mediaCacheRef.current[cacheKey] = idbHit;
+        return idbHit;
+      }
+
+      // 4. 線上向 GAS 懶載入單張圖片
+      if (!gasUrl || !passcode) {
+        showToast('目前為展示模式或未連線，無法下載雲端照片');
+        return '';
+      }
+      if (!navigator.onLine) {
+        showToast('離線中且尚未下載過此照片，請待有訊號時點開一次即可離線保存');
+        return '';
+      }
+
+      const fetched = await fetchMediaFromGas(gasUrl, passcode, sheet, keyValue);
+      if (fetched) {
+        setMediaCacheMap((prev) => ({ ...prev, [cacheKey]: fetched }));
+        mediaCacheRef.current[cacheKey] = fetched;
+        await saveMediaToIDB(cacheKey, fetched);
+      }
+      return fetched;
+    },
+    [gasUrl, passcode, showToast],
+  );
+
   return (
     <AppContext.Provider
       value={{
@@ -855,11 +1155,16 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         needsIdentity,
         rememberIdentity,
         syncQueue,
+        failedSyncOps,
+        deletedConflictNotice,
         syncState,
         syncError,
         lastSyncedAt,
         myMemberId,
         theme,
+        snowMode,
+        wakeLockActive,
+        wakeLockUnsupported,
         settledTransfers,
         toastMessage,
         tripProfiles,
@@ -867,6 +1172,8 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         notificationStatus,
         notificationsEnabled,
         incomingBanner,
+        mediaCacheMap,
+        loadMedia,
         mutateRecord,
         syncNow,
         configureBackend,
@@ -874,11 +1181,15 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         removeTripProfile,
         switchToMockMode,
         resetMockData,
+        discardFailedOp,
+        discardAllFailedOps,
+        dismissDeletedConflictNotice,
         logoutAndClearAllLocalData,
         setMyMemberId,
         dismissIdentityPrompt,
         openIdentityPicker,
         toggleTheme,
+        toggleSnowMode,
         toggleSettledTransfer,
         showToast,
         markBoardRead,

@@ -18,6 +18,7 @@ import { useApp } from '../../context/AppContext';
 import type { MealMode, MealPlanItem, Member, MemberOrderItem } from '../../types/schema';
 import { generateUniqueId } from '../../utils/id';
 import { MemberBadge } from '../layout/MemberBadge';
+import { ModalPortal } from '../common/ModalPortal';
 
 const DAY_OPTIONS = ['D0', 'D1', 'D2', 'D3', 'D4', 'D5'];
 const MEAL_SLOTS = ['早餐', '午餐/行動糧', '晚餐', '宵夜/熱飲', '慶功宴'];
@@ -43,6 +44,7 @@ export function MealsTab() {
 
   // 個人訂餐／租睡袋詳細編輯彈窗
   const [editingOrderMember, setEditingOrderMember] = useState<Member | null>(null);
+  const [orderDirty, setOrderDirty] = useState(false);
   const [orderDraft, setOrderDraft] = useState<Omit<MemberOrderItem, '人員ID'>>({
     是否訂餐: false,
     訂餐餐別備註: '',
@@ -53,6 +55,7 @@ export function MealsTab() {
 
   // 各餐規劃新增／編輯彈窗
   const [mealModalOpen, setMealModalOpen] = useState(false);
+  const [mealDirty, setMealDirty] = useState(false);
   const [editingMealId, setEditingMealId] = useState<string | null>(null);
   const [mealDraft, setMealDraft] = useState<Omit<MealPlanItem, '餐食ID'>>({
     天數: 'D1',
@@ -177,6 +180,7 @@ export function MealsTab() {
 
   function openEditOrder(member: Member) {
     const existing = orderMap.get(member.人員ID);
+    setOrderDirty(false);
     setEditingOrderMember(member);
     setOrderDraft({
       是否訂餐: Boolean(existing?.是否訂餐),
@@ -197,6 +201,7 @@ export function MealsTab() {
       飲食習慣: orderDraft.飲食習慣.trim() || '葷食',
       租借晚數與備註: orderDraft.租借晚數與備註.trim(),
     });
+    setOrderDirty(false);
     setEditingOrderMember(null);
     showToast(`已更新「${editingOrderMember.姓名}」的訂餐與租睡袋需求`);
   }
@@ -239,6 +244,7 @@ export function MealsTab() {
 
   // --- 各餐規劃 CRUD ---
   function openNewMeal() {
+    setMealDirty(false);
     setEditingMealId(null);
     setMealDraft({
       天數: dayFilter !== 'ALL' ? dayFilter : 'D1',
@@ -256,6 +262,7 @@ export function MealsTab() {
   }
 
   function openEditMeal(item: MealPlanItem) {
+    setMealDirty(false);
     setEditingMealId(item.餐食ID);
     setMealDraft({
       天數: item.天數 || 'D1',
@@ -283,6 +290,7 @@ export function MealsTab() {
       預估重量g: Math.max(0, Number(mealDraft.預估重量g) || 0),
       備註: mealDraft.備註.trim(),
     });
+    setMealDirty(false);
     setMealModalOpen(false);
     showToast(editingMealId ? '已更新餐食規劃' : '已新增餐食規劃');
   }
@@ -303,7 +311,7 @@ export function MealsTab() {
           className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-extrabold transition-all ${
             subView === 'orders'
               ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-sky-300 shadow-sm'
-              : 'text-slate-600 dark:text-slate-400'
+              : 'text-slate-600 dark:text-slate-600 dark:text-slate-300'
           }`}
         >
           <BedDouble className="h-4 w-4" />
@@ -315,7 +323,7 @@ export function MealsTab() {
           className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-sm font-extrabold transition-all ${
             subView === 'plans'
               ? 'bg-white dark:bg-slate-950 text-slate-900 dark:text-sky-300 shadow-sm'
-              : 'text-slate-600 dark:text-slate-400'
+              : 'text-slate-600 dark:text-slate-600 dark:text-slate-300'
           }`}
         >
           <Utensils className="h-4 w-4" />
@@ -350,7 +358,7 @@ export function MealsTab() {
                 </div>
                 <div className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
                   {orderSummary.mealOrderCount}
-                  <span className="text-sm font-bold text-slate-400">
+                  <span className="text-sm font-bold text-slate-600 dark:text-slate-300">
                     {' '}
                     / {orderSummary.totalMembers} 人
                   </span>
@@ -360,7 +368,7 @@ export function MealsTab() {
                     {orderSummary.dietBreakdown.map(([diet, cnt]) => (
                       <span
                         key={diet}
-                        className="rounded-full bg-amber-100 dark:bg-amber-900/50 px-2 py-0.5 text-[10px] font-extrabold text-amber-900 dark:text-amber-200"
+                        className="rounded-full bg-amber-100 dark:bg-amber-900/50 px-2 py-0.5 text-xs font-extrabold text-amber-900 dark:text-amber-200"
                       >
                         {diet} {cnt}
                       </span>
@@ -376,12 +384,12 @@ export function MealsTab() {
                 </div>
                 <div className="mt-1 text-2xl font-black text-slate-900 dark:text-white">
                   {orderSummary.bagRentalCount}
-                  <span className="text-sm font-bold text-slate-400">
+                  <span className="text-sm font-bold text-slate-600 dark:text-slate-300">
                     {' '}
                     / {orderSummary.totalMembers} 人
                   </span>
                 </div>
-                <div className="mt-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                <div className="mt-1.5 text-xs font-semibold text-slate-500 dark:text-slate-600 dark:text-slate-300">
                   自備睡袋：{orderSummary.totalMembers - orderSummary.bagRentalCount} 人
                 </div>
               </div>
@@ -415,12 +423,12 @@ export function MealsTab() {
                         size="md"
                       />
                       {isMe && (
-                        <span className="rounded-full bg-sky-600 dark:bg-sky-400 px-2 py-0.5 text-[10px] font-black text-white dark:text-slate-950">
+                        <span className="rounded-full bg-sky-600 dark:bg-sky-400 px-2 py-0.5 text-xs font-black text-white dark:text-slate-950">
                           我
                         </span>
                       )}
                       {ord?.飲食習慣 && (
-                        <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                        <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-2 py-0.5 text-xs font-bold text-slate-700 dark:text-slate-200">
                           {ord.飲食習慣}
                         </span>
                       )}
@@ -436,7 +444,7 @@ export function MealsTab() {
                     </button>
                   </div>
 
-                  {/* 大顆一鍵切換：是否訂餐 / 是否租睡袋 */}
+                  {/* 大顆一鍵切換：是否訂餐 / 是否租睡袋（高對比 ≥ 4.5:1） */}
                   <div className="grid grid-cols-2 gap-2.5">
                     <button
                       type="button"
@@ -444,14 +452,14 @@ export function MealsTab() {
                       aria-pressed={wantMeal}
                       className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl border-2 px-3 py-2 text-sm font-extrabold transition-all active:scale-[0.97] ${
                         wantMeal
-                          ? 'border-amber-600 bg-amber-500 text-white dark:border-amber-400 dark:bg-amber-400 dark:text-slate-950 shadow-sm'
-                          : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                          ? 'border-amber-800 bg-amber-700 text-white dark:border-amber-400 dark:bg-amber-400 dark:text-slate-950 shadow-sm'
+                          : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
                       }`}
                     >
                       {wantMeal ? (
                         <Utensils className="h-4 w-4 shrink-0" />
                       ) : (
-                        <UtensilsCrossed className="h-4 w-4 shrink-0 opacity-60" />
+                        <UtensilsCrossed className="h-4 w-4 shrink-0 opacity-75" />
                       )}
                       <span>{wantMeal ? '✓ 要訂餐' : '餐食自理'}</span>
                     </button>
@@ -462,11 +470,11 @@ export function MealsTab() {
                       aria-pressed={wantBag}
                       className={`flex min-h-[48px] items-center justify-center gap-2 rounded-xl border-2 px-3 py-2 text-sm font-extrabold transition-all active:scale-[0.97] ${
                         wantBag
-                          ? 'border-indigo-600 bg-indigo-600 text-white dark:border-indigo-400 dark:bg-indigo-400 dark:text-slate-950 shadow-sm'
-                          : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                          ? 'border-indigo-700 bg-indigo-700 text-white dark:border-indigo-400 dark:bg-indigo-400 dark:text-slate-950 shadow-sm'
+                          : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
                       }`}
                     >
-                      <BedDouble className={`h-4 w-4 shrink-0 ${wantBag ? '' : 'opacity-60'}`} />
+                      <BedDouble className={`h-4 w-4 shrink-0 ${wantBag ? '' : 'opacity-75'}`} />
                       <span>{wantBag ? '✓ 租睡袋' : '自備睡袋'}</span>
                     </button>
                   </div>
@@ -476,7 +484,7 @@ export function MealsTab() {
                     <div className="rounded-xl bg-slate-100/90 dark:bg-slate-800/70 px-3 py-2 text-xs text-slate-700 dark:text-slate-200 space-y-0.5">
                       {ord?.訂餐餐別備註 && (
                         <div>
-                          <span className="font-bold text-slate-500 dark:text-slate-400">
+                          <span className="font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
                             訂餐備註：
                           </span>
                           {ord.訂餐餐別備註}
@@ -484,7 +492,7 @@ export function MealsTab() {
                       )}
                       {ord?.租借晚數與備註 && (
                         <div>
-                          <span className="font-bold text-slate-500 dark:text-slate-400">
+                          <span className="font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
                             睡袋備註：
                           </span>
                           {ord.租借晚數與備註}
@@ -517,7 +525,7 @@ export function MealsTab() {
 
             {mealStats.weightByMember.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-200 dark:border-slate-800">
-                <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
                   食材背負：
                 </span>
                 {mealStats.weightByMember.map(([mid, g]) => (
@@ -575,7 +583,7 @@ export function MealsTab() {
           {/* 餐食規劃清單 */}
           <div className="space-y-3">
             {filteredMeals.length === 0 ? (
-              <div className="readonly-surface p-8 text-center text-sm font-bold text-slate-500 dark:text-slate-400">
+              <div className="readonly-surface p-8 text-center text-sm font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
                 尚無餐食規劃，點右上角「新增餐食」開始安排菜單與食材分工！
               </div>
             ) : (
@@ -599,14 +607,14 @@ export function MealsTab() {
                             {item.天數} · {item.餐別}
                           </span>
                           <span
-                            className={`rounded-full px-2.5 py-0.5 text-[11px] font-extrabold ${
+                            className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
                               MODE_STYLE[item.用餐方式] || MODE_STYLE['個人自理']
                             }`}
                           >
                             {item.用餐方式}
                           </span>
                           {Number(item.預估重量g) > 0 && (
-                            <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                            <span className="inline-flex items-center gap-0.5 rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs font-bold text-slate-600 dark:text-slate-300">
                               <Scale className="h-3 w-3" />
                               {(Number(item.預估重量g) / 1000).toFixed(2)}kg
                             </span>
@@ -617,11 +625,11 @@ export function MealsTab() {
                         </h4>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex shrink-0 items-center gap-2.5">
                         <button
                           type="button"
                           onClick={() => openEditMeal(item)}
-                          className="rounded-xl border border-slate-200 dark:border-slate-700 p-1.5 text-slate-600 dark:text-slate-300"
+                          className="icon-btn text-slate-700 dark:text-slate-200"
                           aria-label={`編輯${item.餐點內容}`}
                         >
                           <Edit3 className="h-4 w-4" />
@@ -629,7 +637,7 @@ export function MealsTab() {
                         <button
                           type="button"
                           onClick={() => deleteMeal(item)}
-                          className="rounded-xl border border-slate-200 dark:border-slate-700 p-1.5 text-rose-600 dark:text-rose-400"
+                          className="icon-btn text-rose-700 dark:text-rose-400"
                           aria-label={`刪除${item.餐點內容}`}
                         >
                           <Trash2 className="h-4 w-4" />
@@ -639,7 +647,7 @@ export function MealsTab() {
 
                     {item.食材清單 && (
                       <div className="rounded-xl bg-slate-100/90 dark:bg-slate-800/80 p-2.5 text-xs font-medium text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
-                        <span className="font-extrabold text-slate-500 dark:text-slate-400">
+                        <span className="font-extrabold text-slate-500 dark:text-slate-600 dark:text-slate-300">
                           食材／物資：
                         </span>
                         {item.食材清單}
@@ -651,7 +659,7 @@ export function MealsTab() {
                       <div className="flex flex-wrap items-center gap-1.5 text-xs">
                         {item.採買攜帶人ID && (
                           <>
-                            <span className="font-bold text-slate-500 dark:text-slate-400">
+                            <span className="font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
                               負責：
                             </span>
                             <MemberBadge
@@ -663,7 +671,7 @@ export function MealsTab() {
                         )}
                         {car && (
                           <span
-                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-extrabold ${carPalette.badgeBg} ${carPalette.badgeText} ${carPalette.badgeBorder}`}
+                            className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-extrabold ${carPalette.badgeBg} ${carPalette.badgeText} ${carPalette.badgeBorder}`}
                           >
                             <Car className="h-3 w-3" />
                             {car.色系標籤}車
@@ -699,7 +707,7 @@ export function MealsTab() {
                     </div>
 
                     {item.備註 && (
-                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                      <div className="text-xs text-slate-500 dark:text-slate-600 dark:text-slate-300">
                         備註：{item.備註}
                       </div>
                     )}
@@ -711,9 +719,13 @@ export function MealsTab() {
         </div>
       )}
 
-      {/* 個人訂餐與租睡袋詳填 Modal */}
-      {editingOrderMember && (
-        <div className="modal-backdrop">
+      {/* 個人訂餐與租睡袋詳填 Modal（透過 Portal 渲染） */}
+      <ModalPortal
+        isOpen={Boolean(editingOrderMember)}
+        onClose={() => setEditingOrderMember(null)}
+        isDirty={orderDirty}
+      >
+        {editingOrderMember && (
           <div className="modal-sheet">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
               <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
@@ -722,23 +734,29 @@ export function MealsTab() {
               <button
                 type="button"
                 onClick={() => setEditingOrderMember(null)}
-                className="rounded-lg p-1.5 text-slate-500"
+                className="flex h-12 w-12 items-center justify-center rounded-xl text-slate-600 dark:text-slate-300"
+                aria-label="關閉"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <form onSubmit={saveOrderDetail} className="mt-4 space-y-4">
+            <form
+              onSubmit={saveOrderDetail}
+              onChange={() => setOrderDirty(true)}
+              className="mt-4 space-y-4"
+            >
               <div className="grid grid-cols-2 gap-2.5">
                 <button
                   type="button"
-                  onClick={() =>
-                    setOrderDraft((prev) => ({ ...prev, 是否訂餐: !prev.是否訂餐 }))
-                  }
+                  onClick={() => {
+                    setOrderDirty(true);
+                    setOrderDraft((prev) => ({ ...prev, 是否訂餐: !prev.是否訂餐 }));
+                  }}
                   className={`flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border-2 text-sm font-extrabold ${
                     orderDraft.是否訂餐
-                      ? 'border-amber-600 bg-amber-500 text-white dark:text-slate-950'
-                      : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                      ? 'border-amber-800 bg-amber-700 text-white dark:bg-amber-400 dark:text-slate-950'
+                      : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
                   }`}
                 >
                   <Utensils className="h-4 w-4" />
@@ -747,13 +765,14 @@ export function MealsTab() {
 
                 <button
                   type="button"
-                  onClick={() =>
-                    setOrderDraft((prev) => ({ ...prev, 是否租睡袋: !prev.是否租睡袋 }))
-                  }
+                  onClick={() => {
+                    setOrderDirty(true);
+                    setOrderDraft((prev) => ({ ...prev, 是否租睡袋: !prev.是否租睡袋 }));
+                  }}
                   className={`flex min-h-[48px] items-center justify-center gap-1.5 rounded-xl border-2 text-sm font-extrabold ${
                     orderDraft.是否租睡袋
-                      ? 'border-indigo-600 bg-indigo-600 text-white dark:bg-indigo-400 dark:text-slate-950'
-                      : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                      ? 'border-indigo-700 bg-indigo-700 text-white dark:bg-indigo-400 dark:text-slate-950'
+                      : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
                   }`}
                 >
                   <BedDouble className="h-4 w-4" />
@@ -834,27 +853,35 @@ export function MealsTab() {
               </div>
             </form>
           </div>
-        </div>
-      )}
+        )}
+      </ModalPortal>
 
-      {/* 新增／編輯餐食規劃 Modal */}
-      {mealModalOpen && (
-        <div className="modal-backdrop">
-          <div className="modal-sheet">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-              <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-                {editingMealId ? '編輯餐食規劃' : '新增餐食規劃'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setMealModalOpen(false)}
-                className="rounded-lg p-1.5 text-slate-500"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
+      {/* 新增／編輯餐食規劃 Modal（透過 Portal 渲染） */}
+      <ModalPortal
+        isOpen={mealModalOpen}
+        onClose={() => setMealModalOpen(false)}
+        isDirty={mealDirty}
+      >
+        <div className="modal-sheet">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+            <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+              {editingMealId ? '編輯餐食規劃' : '新增餐食規劃'}
+            </h3>
+            <button
+              type="button"
+              onClick={() => setMealModalOpen(false)}
+              className="flex h-12 w-12 items-center justify-center rounded-xl text-slate-600 dark:text-slate-300"
+              aria-label="關閉"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
 
-            <form onSubmit={saveMeal} className="mt-4 space-y-3.5">
+          <form
+            onSubmit={saveMeal}
+            onChange={() => setMealDirty(true)}
+            className="mt-4 space-y-3.5"
+          >
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
@@ -1028,8 +1055,7 @@ export function MealsTab() {
               </div>
             </form>
           </div>
-        </div>
-      )}
+      </ModalPortal>
     </div>
   );
 }
