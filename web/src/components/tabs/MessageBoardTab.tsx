@@ -27,6 +27,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { getCarPalette } from '../../constants/colors';
 import { useApp } from '../../context/AppContext';
 import {
   LAZY_MEDIA_SENTINEL,
@@ -38,6 +39,7 @@ import { generateUniqueId } from '../../utils/id';
 import { compressImageForSheet } from '../../utils/imageCompress';
 import {
   checkMessageMentions,
+  getVehiclePrimaryMentionToken,
   MENTION_ALL_TOKEN,
   parseMentionSegments,
 } from '../../utils/mentions';
@@ -135,7 +137,7 @@ export function MessageBoardTab() {
   const [category, setCategory] = useState<BoardCategory>('一般');
   const [pinNew, setPinNew] = useState(false);
   const [showNotifyHelp, setShowNotifyHelp] = useState(false);
-  const [showMentionBar, setShowMentionBar] = useState(false);
+  const [mentionPickerTab, setMentionPickerTab] = useState<'none' | 'vehicles' | 'members'>('none');
   const [atQuery, setAtQuery] = useState<{ start: number; end: number; query: string } | null>(
     null,
   );
@@ -157,18 +159,48 @@ export function MessageBoardTab() {
 
   const mentionMeCount = useMemo(() => {
     return messages.filter((m) => {
-      const { mentionsAll, mentionsMe } = checkMessageMentions(m.內容 || '', meMember);
-      return mentionsAll || mentionsMe;
+      const { mentionsAll, mentionsMe, mentionsMyCar } = checkMessageMentions(
+        m.內容 || '',
+        meMember,
+        vehicles,
+      );
+      return mentionsAll || mentionsMe || mentionsMyCar;
     }).length;
-  }, [messages, meMember]);
+  }, [messages, meMember, vehicles]);
 
-  // 依游標前正在輸入的 `@關鍵字` 篩選提及候選
+  // 依游標前正在輸入的 `@關鍵字` 篩選提及候選（所有人 + 車輛 + 隊員）
   const atSuggestions = useMemo(() => {
     if (!atQuery) return [];
     const q = atQuery.query.trim().toLowerCase();
-    const list: Array<{ key: string; label: string; token: string; isAll?: boolean }> = [];
+    const list: Array<{
+      key: string;
+      label: string;
+      token: string;
+      kind: 'all' | 'vehicle' | 'member';
+      swatchHex?: string;
+    }> = [];
     if (!q || '所有人'.includes(q) || 'all'.includes(q)) {
-      list.push({ key: 'ALL', label: '所有人（全體隊員）', token: MENTION_ALL_TOKEN, isAll: true });
+      list.push({
+        key: 'ALL',
+        label: '所有人（全體隊員）',
+        token: MENTION_ALL_TOKEN,
+        kind: 'all',
+      });
+    }
+    for (const v of vehicles) {
+      const nameMatch = (v.車輛名稱 || '').toLowerCase().includes(q);
+      const colorMatch = `${v.色系標籤 || ''}車`.toLowerCase().includes(q);
+      if (!q || nameMatch || colorMatch) {
+        const pal = getCarPalette(v.色系標籤);
+        const token = getVehiclePrimaryMentionToken(v, vehicles);
+        list.push({
+          key: `car-${v.車輛ID}`,
+          label: `${token.slice(1)}（${v.色系標籤}車）`,
+          token,
+          kind: 'vehicle',
+          swatchHex: pal.swatchHex,
+        });
+      }
     }
     for (const m of members) {
       const nameMatch = (m.姓名 || '').toLowerCase().includes(q);
@@ -178,11 +210,12 @@ export function MessageBoardTab() {
           key: m.人員ID,
           label: m.綽號 ? `${m.姓名}（${m.綽號}）` : m.姓名,
           token: `@${m.姓名}`,
+          kind: 'member',
         });
       }
     }
     return list;
-  }, [atQuery, members]);
+  }, [atQuery, members, vehicles]);
 
   function updateAtQueryFromInput(val: string, cursorPos: number | null) {
     if (cursorPos === null) {
@@ -257,8 +290,12 @@ export function MessageBoardTab() {
         ? messages
         : filterCat === 'MENTIONS_ME'
           ? messages.filter((m) => {
-              const { mentionsAll, mentionsMe } = checkMessageMentions(m.內容 || '', meMember);
-              return mentionsAll || mentionsMe;
+              const { mentionsAll, mentionsMe, mentionsMyCar } = checkMessageMentions(
+                m.內容 || '',
+                meMember,
+                vehicles,
+              );
+              return mentionsAll || mentionsMe || mentionsMyCar;
             })
           : messages.filter((m) => m.類別 === filterCat);
 
@@ -266,7 +303,7 @@ export function MessageBoardTab() {
       if (a.置頂 !== b.置頂) return a.置頂 ? -1 : 1;
       return String(b.時間 || '').localeCompare(String(a.時間 || ''));
     });
-  }, [messages, filterCat, meMember]);
+  }, [messages, filterCat, meMember, vehicles]);
 
   async function handlePickImage(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -532,7 +569,7 @@ export function MessageBoardTab() {
             </div>
           </div>
 
-          {/* @ 提及隊友快捷列（@所有人 與 @特定人，也可於輸入框直接打 @） */}
+          {/* @ 提及快捷列（@所有人、@車輛、@特定人，也可於輸入框直接打 @） */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-1.5">
               <button
@@ -543,21 +580,62 @@ export function MessageBoardTab() {
                 <AtSign className="h-3.5 w-3.5 shrink-0" />
                 <span>所有人</span>
               </button>
+              {vehicles.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setMentionPickerTab((v) => (v === 'vehicles' ? 'none' : 'vehicles'))
+                  }
+                  className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-extrabold active:scale-95 ${
+                    mentionPickerTab === 'vehicles'
+                      ? 'border-emerald-500 bg-emerald-100 text-emerald-900 dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-200'
+                      : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  <Car className="h-3.5 w-3.5 shrink-0" />
+                  <span>{mentionPickerTab === 'vehicles' ? '收合車輛' : '提及車輛'}</span>
+                </button>
+              )}
               <button
                 type="button"
-                onClick={() => setShowMentionBar((v) => !v)}
+                onClick={() =>
+                  setMentionPickerTab((v) => (v === 'members' ? 'none' : 'members'))
+                }
                 className={`inline-flex min-h-[38px] items-center gap-1 rounded-xl border px-2.5 py-1 text-xs font-extrabold active:scale-95 ${
-                  showMentionBar
+                  mentionPickerTab === 'members'
                     ? 'border-sky-500 bg-sky-100 text-sky-900 dark:border-sky-500 dark:bg-sky-950/60 dark:text-sky-200'
                     : 'border-slate-300 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
                 }`}
               >
                 <AtSign className="h-3.5 w-3.5 shrink-0" />
-                <span>{showMentionBar ? '收合隊員清單' : '提及特定人'}</span>
+                <span>{mentionPickerTab === 'members' ? '收合隊員' : '提及特定人'}</span>
               </button>
             </div>
 
-            {showMentionBar && (
+            {mentionPickerTab === 'vehicles' && (
+              <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-950/50 p-2">
+                {vehicles.map((v) => {
+                  const pal = getCarPalette(v.色系標籤);
+                  const token = getVehiclePrimaryMentionToken(v, vehicles);
+                  return (
+                    <button
+                      key={v.車輛ID}
+                      type="button"
+                      onClick={() => insertMentionToken(token)}
+                      className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-extrabold active:scale-95 ${pal.badgeBg} ${pal.badgeText} ${pal.badgeBorder}`}
+                    >
+                      <span
+                        className="h-2.5 w-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: pal.swatchHex }}
+                      />
+                      <span>{token}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
+            {mentionPickerTab === 'members' && (
               <div className="flex flex-wrap gap-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/90 dark:bg-slate-950/50 p-2">
                 {members.map((m) => (
                   <button
@@ -591,7 +669,7 @@ export function MessageBoardTab() {
             onKeyUp={(e) =>
               updateAtQueryFromInput(e.currentTarget.value, e.currentTarget.selectionStart)
             }
-            placeholder="輸入集合回報、雪況照片說明或隊伍公告（輸入 @ 可快速提及所有人或隊友）..."
+            placeholder="輸入集合回報、雪況照片說明或隊伍公告（輸入 @ 可快速提及所有人、車輛或隊友）..."
             className="input-field text-sm resize-none"
           />
 
@@ -606,13 +684,19 @@ export function MessageBoardTab() {
                   key={s.key}
                   type="button"
                   onClick={() => insertMentionToken(s.token, true)}
-                  className={`inline-flex min-h-[36px] items-center rounded-full px-2.5 py-1 text-xs font-extrabold active:scale-95 ${
-                    s.isAll
+                  className={`inline-flex min-h-[36px] items-center gap-1 rounded-full px-2.5 py-1 text-xs font-extrabold active:scale-95 ${
+                    s.kind === 'all'
                       ? 'bg-rose-600 text-white dark:bg-rose-500'
                       : 'bg-white dark:bg-slate-900 border border-sky-300 dark:border-sky-700 text-slate-900 dark:text-slate-100'
                   }`}
                 >
-                  @{s.label}
+                  {s.kind === 'vehicle' && s.swatchHex && (
+                    <span
+                      className="h-2.5 w-2.5 rounded-full shrink-0"
+                      style={{ backgroundColor: s.swatchHex }}
+                    />
+                  )}
+                  <span>@{s.label}</span>
                 </button>
               ))}
             </div>
@@ -754,8 +838,12 @@ export function MessageBoardTab() {
         ) : (
           sortedMessages.map((msg) => {
             const isMine = msg.發布者ID === myMemberId;
-            const { mentionsAll, mentionsMe } = checkMessageMentions(msg.內容 || '', meMember);
-            const isMentioningMe = mentionsAll || mentionsMe;
+            const { mentionsAll, mentionsMe, mentionsMyCar, myCarLabel } = checkMessageMentions(
+              msg.內容 || '',
+              meMember,
+              vehicles,
+            );
+            const isMentioningMe = mentionsAll || mentionsMe || mentionsMyCar;
             return (
               <article
                 key={msg.留言ID}
@@ -778,7 +866,7 @@ export function MessageBoardTab() {
                     {isMentioningMe && !isMine && (
                       <span className="inline-flex items-center gap-0.5 rounded-full bg-rose-600 dark:bg-rose-500 px-2 py-0.5 text-xs font-extrabold text-white">
                         <AtSign className="h-3 w-3" />
-                        {mentionsMe ? '提及你' : '所有人'}
+                        {mentionsMe ? '提及你' : mentionsMyCar ? `同車(${myCarLabel})` : '所有人'}
                       </span>
                     )}
                     <MemberBadge
@@ -836,13 +924,29 @@ export function MessageBoardTab() {
 
                 {msg.內容 && (
                   <p className="whitespace-pre-wrap break-words text-sm font-medium leading-relaxed text-slate-900 dark:text-slate-100">
-                    {parseMentionSegments(msg.內容, members).map((seg, idx) => {
+                    {parseMentionSegments(msg.內容, members, vehicles).map((seg, idx) => {
                       if (seg.type === 'all') {
                         return (
                           <span
                             key={idx}
                             className="mx-0.5 inline-block rounded-md bg-rose-100 dark:bg-rose-900/70 px-1.5 py-0.5 font-extrabold text-rose-800 dark:text-rose-200"
                           >
+                            {seg.text}
+                          </span>
+                        );
+                      }
+                      if (seg.type === 'vehicle') {
+                        const car = vehicles.find((v) => v.車輛ID === seg.vehicleId);
+                        const pal = getCarPalette(car?.色系標籤);
+                        return (
+                          <span
+                            key={idx}
+                            className={`mx-0.5 inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-extrabold ${pal.badgeBg} ${pal.badgeText} ${pal.badgeBorder}`}
+                          >
+                            <span
+                              className="h-2 w-2 rounded-full shrink-0"
+                              style={{ backgroundColor: pal.swatchHex }}
+                            />
                             {seg.text}
                           </span>
                         );

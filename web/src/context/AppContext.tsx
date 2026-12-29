@@ -521,16 +521,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     if (notificationsEnabledRef.current) {
       const me = nextData.人員.find((p) => p.人員ID === myMemberIdRef.current);
       const anyMentionsMe = sortedNew.some(
-        (m) => checkMessageMentions(m.內容 || '', me).mentionsMe,
+        (m) => checkMessageMentions(m.內容 || '', me, nextData.車輛).mentionsMe,
+      );
+      const anyMentionsMyCar = sortedNew.some(
+        (m) => checkMessageMentions(m.內容 || '', me, nextData.車輛).mentionsMyCar,
       );
       const anyMentionsAll = sortedNew.some(
-        (m) => checkMessageMentions(m.內容 || '', me).mentionsAll,
+        (m) => checkMessageMentions(m.內容 || '', me, nextData.車輛).mentionsAll,
       );
       const mentionPrefix = anyMentionsMe
         ? '📣 [提及你] '
-        : anyMentionsAll
-          ? '📢 [@所有人] '
-          : '🏔️ ';
+        : anyMentionsMyCar
+          ? '🚗 [同車通知] '
+          : anyMentionsAll
+            ? '📢 [@所有人] '
+            : '🏔️ ';
       const title =
         brandNewFromOthers.length > 1
           ? `${mentionPrefix}${author} 等 ${brandNewFromOthers.length} 則新留言`
