@@ -1,16 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  Backpack,
-  CheckCircle2,
-  ClipboardCheck,
-  CloudOff,
-  HardDrive,
-  RefreshCw,
-  Snowflake,
-  Truck,
-  X,
-} from 'lucide-react';
+import { RefreshCw, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext';
 import { getMeta } from '../../db/idb';
 import type { TabKey } from '../../types/schema';
@@ -63,7 +52,6 @@ export function PreTripCheckModal({
 
   const snowCatalog = useMemo(() => catalog.filter((c) => c.雪季必備), [catalog]);
 
-  // 1. 個人未打包的 ★雪季必備裝備
   const activeMemberId = myMemberId || members[0]?.人員ID || '';
   const activeMemberName =
     members.find((m) => m.人員ID === activeMemberId)?.姓名 || '目前隊員';
@@ -78,7 +66,6 @@ export function PreTripCheckModal({
     return snowCatalog.filter((c) => !packedIds.has(c.目錄ID));
   }, [activeMemberId, entries, snowCatalog]);
 
-  // 全隊各員必備裝備缺漏概況
   const teamSnowMissing = useMemo(() => {
     return members.map((m) => {
       const packedIds = new Set(
@@ -89,7 +76,6 @@ export function PreTripCheckModal({
     });
   }, [members, entries, snowCatalog]);
 
-  // 2. 無人負責或未分車的團體公裝
   const unassignedOwnerGear = useMemo(
     () =>
       groupGear.filter(
@@ -105,7 +91,6 @@ export function PreTripCheckModal({
     [groupGear, vehicles],
   );
 
-  // 3. 離線資料庫狀態檢查
   const offlineRecordsCount =
     data.行程資訊.length +
     data.車輛.length +
@@ -120,13 +105,6 @@ export function PreTripCheckModal({
   const isOfflineDataReady =
     data.個人裝備目錄.length > 0 && data.人員.length > 0 && data.團體裝備.length > 0;
 
-  const allChecksGreen =
-    myUnpackedSnow.length === 0 &&
-    unassignedOwnerGear.length === 0 &&
-    unassignedCarGear.length === 0 &&
-    syncQueue.length === 0 &&
-    isOfflineDataReady;
-
   function jumpTo(tab: TabKey) {
     onClose();
     onNavigateTab(tab);
@@ -134,243 +112,155 @@ export function PreTripCheckModal({
 
   return (
     <ModalPortal isOpen={isOpen} onClose={onClose}>
-      <div className="modal-sheet space-y-4">
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
-          <div className="flex items-center gap-2">
-            <ClipboardCheck className="h-6 w-6 text-sky-700 dark:text-sky-400 shrink-0" />
-            <div>
-              <h2 className="text-lg font-black text-slate-900 dark:text-white leading-tight">
-                出發前安全檢核清單
-              </h2>
-              <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                起登前最後確認：必備裝備・公裝分配・離線快取
-              </p>
-            </div>
+      <div className="ui-sheet space-y-6">
+        <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+          <div>
+            <h2 className="ui-title">出發前檢核</h2>
+            <p className="mt-[2px] ui-sub">上山前確認裝備、公裝指派與手機離線存檔</p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-slate-700 dark:text-slate-200"
-            aria-label="關閉出發檢核"
+            className="-mr-2 -mt-1 flex h-12 w-12 shrink-0 items-center justify-center rounded-lg text-slate-600 dark:text-slate-400"
+            aria-label="關閉出發前檢核"
           >
-            <X className="h-6 w-6" />
+            <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* 總體狀態橫幅 */}
-        <div
-          className={`flex items-center gap-2.5 rounded-2xl border-2 p-3.5 text-sm font-extrabold ${
-            allChecksGreen
-              ? 'border-emerald-500 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-950 dark:text-emerald-200'
-              : 'border-amber-500 bg-amber-50 dark:bg-amber-950/40 text-amber-950 dark:text-amber-200'
-          }`}
-        >
-          {allChecksGreen ? (
-            <>
-              <CheckCircle2 className="h-6 w-6 shrink-0 text-emerald-700 dark:text-emerald-400" />
-              <span>太棒了！您的雪季必備裝備、公裝指派、雲端同步與離線快取皆已就緒。</span>
-            </>
-          ) : (
-            <>
-              <AlertTriangle className="h-6 w-6 shrink-0 text-amber-800 dark:text-amber-400" />
-              <span>出發前仍有以下項目建議完成確認，避免入山後漏裝備或離線缺資料。</span>
-            </>
-          )}
-        </div>
-
-        {/* 1. 未打包的 ★雪季必備個人裝備 */}
-        <section className="rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
+        {/* 1. 未打包的必備個人裝備 */}
+        <section className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Snowflake className="h-5 w-5 text-sky-700 dark:text-sky-400 shrink-0" />
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                {activeMemberName} 未打包雪季必備（{myUnpackedSnow.length} / {snowCatalog.length}）
-              </h3>
-            </div>
+            <h3 className="ui-title">
+              必備裝備未打包（{myUnpackedSnow.length} / {snowCatalog.length}）
+            </h3>
             <button
               type="button"
               onClick={() => jumpTo('personal')}
-              className="min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-extrabold text-sky-800 dark:text-sky-300"
+              className="ui-btn-text -mr-2"
             >
-              前往個裝頁
+              看個裝
             </button>
           </div>
 
-          {myUnpackedSnow.length === 0 ? (
-            <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
-              ✓ 所有 {snowCatalog.length} 項雪季必備裝備皆已勾選打包確認！
+          <div className="ui-card p-4 space-y-3">
+            <div className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+              {activeMemberName}
             </div>
-          ) : (
-            <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto">
-              {myUnpackedSnow.map((item) => (
-                <span
-                  key={item.目錄ID}
-                  className="rounded-lg border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/40 px-2 py-1 text-xs font-bold text-rose-900 dark:text-rose-200"
-                >
-                  {item.目錄ID} {item.裝備項目.split('（')[0]}
-                </span>
-              ))}
-            </div>
-          )}
+            {myUnpackedSnow.length === 0 ? (
+              <p className="ui-body">全部 {snowCatalog.length} 項雪季必備裝備都已打勾。</p>
+            ) : (
+              <p className="ui-body text-rose-700 dark:text-rose-400">
+                尚未打包：{myUnpackedSnow.map((item) => item.裝備項目.split('（')[0]).join('、')}
+              </p>
+            )}
 
-          {/* 全隊必備缺漏簡表 */}
-          <div className="border-t border-slate-200 dark:border-slate-800 pt-2">
-            <div className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-1.5">
-              全隊必備裝備未打包數：
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {teamSnowMissing.map(({ member, missingCount }) => (
-                <span
-                  key={member.人員ID}
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-extrabold ${
-                    missingCount === 0
-                      ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/50 dark:text-emerald-200'
-                      : 'bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-200'
-                  }`}
-                >
-                  {member.姓名}：{missingCount === 0 ? '已完成 ✓' : `缺 ${missingCount} 項`}
-                </span>
-              ))}
+            <div className="border-t border-slate-200 dark:border-slate-800 pt-3 ui-sub">
+              全隊缺漏：
+              {teamSnowMissing
+                .map(({ member, missingCount }) =>
+                  `${member.姓名.replace(/[（(][^）)]*[）)]$/, '')} ${missingCount === 0 ? '已完成' : `缺 ${missingCount} 項`}`,
+                )
+                .join('、')}
             </div>
           </div>
         </section>
 
-        {/* 2. 無人負責或未分車的團體公裝 */}
-        <section className="rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 space-y-2">
+        {/* 2. 公裝指派 */}
+        <section className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <Truck className="h-5 w-5 text-indigo-700 dark:text-indigo-400 shrink-0" />
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                公裝責任與車輛指派
-              </h3>
-            </div>
+            <h3 className="ui-title">公裝指派</h3>
             <button
               type="button"
               onClick={() => jumpTo('group')}
-              className="min-h-[44px] rounded-xl bg-slate-100 dark:bg-slate-800 px-3 py-1.5 text-xs font-extrabold text-sky-800 dark:text-sky-300"
+              className="ui-btn-text -mr-2"
             >
-              前往公裝頁
+              看公裝
             </button>
           </div>
 
-          {unassignedOwnerGear.length === 0 && unassignedCarGear.length === 0 ? (
-            <div className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
-              ✓ 全部 {groupGear.length} 項團體公裝皆已指派負責人與載運車輛！
-            </div>
-          ) : (
-            <div className="space-y-1.5 text-xs font-bold">
-              {unassignedOwnerGear.length > 0 && (
-                <div className="text-rose-800 dark:text-rose-300">
-                  • 無人負責的公裝（{unassignedOwnerGear.length} 項）：
-                  {unassignedOwnerGear.map((g) => g.裝備項目).join('、')}
-                </div>
-              )}
-              {unassignedCarGear.length > 0 && (
-                <div className="text-amber-900 dark:text-amber-300">
-                  • 尚未分車的公裝（{unassignedCarGear.length} 項）：
-                  {unassignedCarGear.map((g) => g.裝備項目).join('、')}
-                </div>
-              )}
-            </div>
-          )}
+          <div className="ui-card p-4 space-y-2 text-sm">
+            {unassignedOwnerGear.length === 0 && unassignedCarGear.length === 0 ? (
+              <p className="ui-body">全部 {groupGear.length} 項公裝都已指派負責人和車輛。</p>
+            ) : (
+              <>
+                {unassignedOwnerGear.length > 0 && (
+                  <p className="text-rose-700 dark:text-rose-400">
+                    無人負責（{unassignedOwnerGear.length} 項）：
+                    {unassignedOwnerGear.map((g) => g.裝備項目).join('、')}
+                  </p>
+                )}
+                {unassignedCarGear.length > 0 && (
+                  <p className="text-amber-800 dark:text-amber-300">
+                    未指派車輛（{unassignedCarGear.length} 項）：
+                    {unassignedCarGear.map((g) => g.裝備項目).join('、')}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
         </section>
 
-        {/* 3. 待同步佇列與離線資料就緒狀態 */}
-        <section className="rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
+        {/* 3. 同步與離線狀態 */}
+        <section className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <HardDrive className="h-5 w-5 text-emerald-700 dark:text-emerald-400 shrink-0" />
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                離線快取與雲端同步檢查
-              </h3>
-            </div>
+            <h3 className="ui-title">手機離線與同步</h3>
             {isOnline && !isMockMode && (
               <button
                 type="button"
                 disabled={syncState === 'syncing'}
                 onClick={() => void syncNow()}
-                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-slate-900 dark:bg-sky-400 px-3 py-1.5 text-xs font-extrabold text-white dark:text-slate-950 active:scale-95 disabled:opacity-60"
+                className="ui-btn-text -mr-2"
               >
-                <RefreshCw className={`h-3.5 w-3.5 ${syncState === 'syncing' ? 'animate-spin' : ''}`} />
-                立即同步
+                <RefreshCw
+                  className={`h-4 w-4 ${syncState === 'syncing' ? 'animate-spin' : ''}`}
+                  aria-hidden="true"
+                />
+                <span>立即同步</span>
               </button>
             )}
           </div>
 
-          <ul className="space-y-1.5 text-xs font-bold text-slate-700 dark:text-slate-200">
-            <li className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5">
-                <Backpack className="h-4 w-4 text-slate-600 dark:text-slate-300" />
-                未同步異動佇列
-              </span>
+          <div className="ui-card ui-divider text-sm">
+            <div className="flex items-center justify-between gap-2 px-4 py-3">
+              <span className="text-slate-600 dark:text-slate-400">尚未同步</span>
               <span
-                className={
-                  syncQueue.length === 0
-                    ? 'text-emerald-700 dark:text-emerald-400'
-                    : 'text-amber-800 dark:text-amber-300'
-                }
+                className={`font-semibold ${
+                  syncQueue.length > 0
+                    ? 'text-rose-700 dark:text-rose-400'
+                    : 'text-slate-900 dark:text-slate-50'
+                }`}
               >
                 {syncQueue.length === 0
-                  ? '0 筆（已全數同步 ✓）'
-                  : `${syncQueue.length} 筆待同步${
-                      failedSyncOps.length > 0 ? `（含 ${failedSyncOps.length} 筆失敗）` : ''
-                    }`}
+                  ? '0 筆'
+                  : `${syncQueue.length} 筆${failedSyncOps.length > 0 ? `（${failedSyncOps.length} 筆失敗）` : ''}`}
               </span>
-            </li>
+            </div>
+            <div className="flex items-center justify-between gap-2 px-4 py-3">
+              <span className="text-slate-600 dark:text-slate-400">手機離線資料</span>
+              <span className="font-semibold text-slate-900 dark:text-slate-50">
+                {isOfflineDataReady ? `已存 ${offlineRecordsCount} 筆` : '尚未下載完整'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 px-4 py-3">
+              <span className="text-slate-600 dark:text-slate-400">斷網開啟 App</span>
+              <span className="font-semibold text-slate-900 dark:text-slate-50">
+                {swActive ? '已就緒' : '重新整理後啟用'}
+              </span>
+            </div>
+            <div className="flex items-center justify-between gap-2 px-4 py-3">
+              <span className="text-slate-600 dark:text-slate-400">山區天氣存檔</span>
+              <span className="font-semibold text-slate-900 dark:text-slate-50">
+                {hasWeatherCache ? '已存檔' : '尚未開啟天氣頁'}
+              </span>
+            </div>
+          </div>
 
-            <li className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5">
-                <HardDrive className="h-4 w-4 text-slate-600 dark:text-slate-300" />
-                IndexedDB 離線資料
-              </span>
-              <span
-                className={
-                  isOfflineDataReady
-                    ? 'text-emerald-700 dark:text-emerald-400'
-                    : 'text-rose-700 dark:text-rose-300'
-                }
-              >
-                {isOfflineDataReady
-                  ? `已快取 ${offlineRecordsCount} 筆紀錄 ✓`
-                  : '資料尚未完整下載'}
-              </span>
-            </li>
-
-            <li className="flex items-center justify-between gap-2">
-              <span className="inline-flex items-center gap-1.5">
-                <CloudOff className="h-4 w-4 text-slate-600 dark:text-slate-300" />
-                PWA 離線程式快取（Service Worker）
-              </span>
-              <span
-                className={
-                  swActive
-                    ? 'text-emerald-700 dark:text-emerald-400'
-                    : 'text-amber-800 dark:text-amber-300'
-                }
-              >
-                {swActive ? '已啟用（斷網可開頁 ✓）' : '尚未接管（正式部署版自動啟用）'}
-              </span>
-            </li>
-
-            <li className="flex items-center justify-between gap-2">
-              <span>山區天氣預報離線快取</span>
-              <span
-                className={
-                  hasWeatherCache
-                    ? 'text-emerald-700 dark:text-emerald-400'
-                    : 'text-slate-600 dark:text-slate-300'
-                }
-              >
-                {hasWeatherCache ? '已快取 ✓' : '尚未點開「行程天氣」下載'}
-              </span>
-            </li>
-
-            {lastSyncedAt && (
-              <li className="text-slate-600 dark:text-slate-300 font-semibold pt-1">
-                最後雲端同步：{new Date(lastSyncedAt).toLocaleString('zh-TW')}
-              </li>
-            )}
-          </ul>
+          {lastSyncedAt && (
+            <p className="px-1 ui-sub">
+              最後同步：{new Date(lastSyncedAt).toLocaleString('zh-TW')}
+            </p>
+          )}
         </section>
       </div>
     </ModalPortal>

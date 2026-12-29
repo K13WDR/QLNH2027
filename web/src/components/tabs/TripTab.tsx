@@ -1,40 +1,20 @@
 import React, { useMemo, useState } from 'react';
-import {
-  AlertTriangle,
-  Calendar,
-  Car,
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  Copy,
-  Download,
-  Droplets,
-  Edit3,
-  Eye,
-  EyeOff,
-  Fuel,
-  Landmark,
-  MapPin,
-  Phone,
-  PhoneCall,
-  Plus,
-  Save,
-  ShieldAlert,
-  ShieldCheck,
-  Trash2,
-  UserPlus,
-  Users,
-  X,
-} from 'lucide-react';
+import { ChevronDown, ChevronUp, Eye, EyeOff, Phone, X } from 'lucide-react';
 import { CAR_COLOR_OPTIONS, getCarPalette, MORANDI_COLORS } from '../../constants/colors';
 import { findMountainSpot, TAIWAN_MOUNTAIN_SPOTS } from '../../constants/taiwanMountains';
 import { useApp } from '../../context/AppContext';
-import type { BloodType, CarColorTag, Member, SafetyCheckInStatus, TripInfo, Vehicle } from '../../types/schema';
-import { buildStayBehindReportText, downloadInsuranceCsv } from '../../utils/exportHelpers';
+import type {
+  BloodType,
+  CarColorTag,
+  Member,
+  SafetyCheckInStatus,
+  TripInfo,
+  Vehicle,
+} from '../../types/schema';
 import { formatTaiwanDateTime, getTaiwanTodayString } from '../../utils/date';
+import { buildStayBehindReportText, downloadInsuranceCsv } from '../../utils/exportHelpers';
 import { generateUniqueId } from '../../utils/id';
-import { MemberBadge } from '../layout/MemberBadge';
+import { InfoButton } from '../common/InfoButton';
 import { ModalPortal } from '../common/ModalPortal';
 
 function computeDays(start: string, end: string): number {
@@ -52,8 +32,9 @@ export function TripTab() {
   const vehicles = data.車輛;
   const members = data.人員;
 
-  // 行程資訊編輯
-  const [editingTrip, setEditingTrip] = useState(false);
+  // 行程編輯彈窗
+  const [tripModalOpen, setTripModalOpen] = useState(false);
+  const [tripDirty, setTripDirty] = useState(false);
   const [tripDraft, setTripDraft] = useState<TripInfo>({
     行程ID: 'T01',
     行程名稱: '',
@@ -114,12 +95,16 @@ export function TripTab() {
   }, [vehicles, members]);
 
   const unassignedMembers = useMemo(
-    () => members.filter((m) => !m.搭乘車輛ID || !vehicles.some((v) => v.車輛ID === m.搭乘車輛ID)),
+    () =>
+      members.filter(
+        (m) => !m.搭乘車輛ID || !vehicles.some((v) => v.車輛ID === m.搭乘車輛ID),
+      ),
     [members, vehicles],
   );
 
   // --- 行程操作 ---
-  function startEditTrip() {
+  function openEditTrip() {
+    setTripDirty(false);
     setTripDraft(
       trip
         ? { ...trip }
@@ -142,7 +127,7 @@ export function TripTab() {
             山區經度: 121.2797,
           },
     );
-    setEditingTrip(true);
+    setTripModalOpen(true);
   }
 
   function saveTrip(e: React.FormEvent) {
@@ -153,7 +138,6 @@ export function TripTab() {
       ...tripDraft,
       天數: Number(tripDraft.天數) || 1,
       留守寬限分鐘: Math.max(0, Number(tripDraft.留守寬限分鐘 ?? 60)),
-      // 若修改了預計下山時間或狀態改回行程中，重置逾時已通知旗標以便重新監控
       留守逾時已通知:
         tripDraft.預計下山時間 !== trip?.預計下山時間 ||
         tripDraft.平安報備狀態 === '已平安下山'
@@ -163,15 +147,16 @@ export function TripTab() {
       山區緯度: spot.lat,
       山區經度: spot.lng,
     });
-    setEditingTrip(false);
-    showToast('已更新行程資訊與留守設定');
+    setTripDirty(false);
+    setTripModalOpen(false);
+    showToast('已更新行程資訊');
   }
 
   function handleQuickSafetyStatus(status: SafetyCheckInStatus) {
     if (!trip) return;
     if (
       status === '已平安下山' &&
-      !window.confirm('確定要回報「全員已平安下山」並停止後端留守逾時自動通知嗎？')
+      !window.confirm('確定要回報全員已平安下山，並停止留守逾時通知嗎？')
     ) {
       return;
     }
@@ -181,9 +166,7 @@ export function TripTab() {
       留守逾時已通知: false,
     });
     showToast(
-      status === '已平安下山'
-        ? '已回報全員平安下山！連線同步後將停止留守逾時提醒'
-        : `已更新留守狀態為「${status}」`,
+      status === '已平安下山' ? '已回報全員平安下山' : `已改為${status}`,
     );
   }
 
@@ -230,24 +213,25 @@ export function TripTab() {
     mutateRecord('車輛', editingVehicleId ? 'patch' : 'upsert', id, {
       ...vehicleDraft,
       車輛名稱: vehicleDraft.車輛名稱.trim(),
-      座位上限: Math.max(1, Number(vehicleDraft.座位上限) || 1),
+      座位上限: Math.max(1, Number(vehicleDraft.座位上限) || 4),
       油錢過路停車總計: Math.max(0, Number(vehicleDraft.油錢過路停車總計) || 0),
     });
     setVehicleDirty(false);
     setVehicleModalOpen(false);
-    showToast(editingVehicleId ? '已更新車輛資訊' : '已新增車輛');
+    showToast(editingVehicleId ? '已更新車輛' : '已新增車輛');
   }
 
   function deleteVehicle(v: Vehicle) {
     if (!window.confirm(`確定要刪除「${v.車輛名稱}」嗎？車上隊員會轉為未分車。`)) return;
     mutateRecord('車輛', 'delete', v.車輛ID);
-    // 將原本搭乘此車的隊員清為未分車（逐筆 patch）
     for (const m of members) {
       if (m.搭乘車輛ID === v.車輛ID) {
         mutateRecord('人員', 'patch', m.人員ID, { 搭乘車輛ID: '' });
       }
     }
-    showToast(`已刪除車輛「${v.車輛名稱}」`);
+    setVehicleDirty(false);
+    setVehicleModalOpen(false);
+    showToast(`已刪除 ${v.車輛名稱}`);
   }
 
   // --- 人員操作 ---
@@ -313,69 +297,429 @@ export function TripTab() {
     showToast(editingMemberId ? '已更新隊員資料' : '已新增隊員');
   }
 
+  function deleteMember(m: Member) {
+    if (!window.confirm(`確定要移除隊員「${m.姓名}」嗎？`)) return;
+    mutateRecord('人員', 'delete', m.人員ID);
+    setMemberDirty(false);
+    setMemberModalOpen(false);
+    showToast(`已移除 ${m.姓名}`);
+  }
+
   async function handleCopyStayBehind() {
     const text = buildStayBehindReportText(data);
     try {
       await navigator.clipboard.writeText(text);
-      showToast('已複製完整留守計畫，可直接貼進 LINE 群組！');
+      showToast('已複製留守計畫，可直接貼給留守人');
     } catch {
-      showToast('瀏覽器不支援自動複製，請改用下載 CSV');
+      showToast('瀏覽器不支援自動複製，請改用下載名冊');
     }
-  }
-
-  function deleteMember(m: Member) {
-    if (!window.confirm(`確定要移除隊員「${m.姓名}」嗎？`)) return;
-    mutateRecord('人員', 'delete', m.人員ID);
-    showToast(`已移除隊員「${m.姓名}」`);
   }
 
   const totalSeats = vehicles.reduce((sum, v) => sum + (Number(v.座位上限) || 0), 0);
   const totalCarFares = vehicles.reduce((sum, v) => sum + (Number(v.油錢過路停車總計) || 0), 0);
+  const memberNameById = (id?: string) =>
+    members.find((m) => m.人員ID === id)?.姓名 || '未指定';
 
   return (
-    <div className="space-y-5">
-      {/* 1. 行程資訊卡片 */}
-      <section className="editable-surface overflow-hidden">
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 bg-slate-900 dark:bg-slate-800 px-4 py-3 text-white">
+    <div className="space-y-6">
+      {/* 1. 行程摘要 */}
+      <section className="space-y-3">
+        <div className="flex items-start justify-between gap-3 px-1">
           <div className="min-w-0 flex-1">
-            <div className="text-xs font-bold uppercase tracking-wider text-sky-300">
-              行程總覽
-            </div>
-            <h1 className="text-lg font-extrabold leading-snug line-clamp-2 break-words">
-              {trip?.行程名稱 || '尚未建立行程資訊'}
+            <h1 className="ui-title [text-wrap:balance] line-clamp-2 break-words">
+              {trip?.行程名稱 || '尚未建立行程'}
             </h1>
+            <p className="mt-[2px] ui-sub tabular-nums">
+              <span className="whitespace-nowrap">
+                {trip?.出發日期 || '未定'} 至 {trip?.結束日期 || '未定'}
+              </span>
+              {trip?.天數 ? (
+                <span className="whitespace-nowrap"> · 共 {trip.天數} 天</span>
+              ) : null}
+            </p>
           </div>
-          {!editingTrip && (
-            <button
-              type="button"
-              onClick={startEditTrip}
-              className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-xl bg-white/20 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/30 active:scale-95"
-            >
-              <Edit3 className="h-4 w-4" />
-              編輯行程
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={openEditTrip}
+            className="ui-btn-text -mr-2 -mt-2 shrink-0"
+          >
+            編輯行程
+          </button>
         </div>
 
-        {editingTrip ? (
-          <form onSubmit={saveTrip} className="p-4 space-y-3">
+        <div className="ui-card ui-divider">
+          <div className="p-4 space-y-2 text-sm">
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                行程名稱
-              </label>
+              <span className="ui-sub">總集合地點：</span>
+              <span className="text-slate-900 dark:text-slate-50">
+                {trip?.總集合地點 || '尚未填寫'}
+              </span>
+            </div>
+            <div>
+              <span className="ui-sub">隊伍留守人：</span>
+              <span className="text-slate-900 dark:text-slate-50">
+                {trip?.緊急聯絡人 || '尚未填寫'}
+              </span>
+            </div>
+            {trip?.備註 && <p className="ui-sub pt-1">{trip.備註}</p>}
+          </div>
+
+          {/* 隊員數、出車數、總車資 */}
+          <div className="grid grid-cols-3 divide-x divide-slate-200 dark:divide-slate-800 py-3 text-center tabular-nums">
+            <div>
+              <div className="ui-sub">隊員 / 座位</div>
+              <div className="mt-[2px] ui-amount">
+                {members.length} / {totalSeats}
+              </div>
+            </div>
+            <div>
+              <div className="ui-sub">出車</div>
+              <div className="mt-[2px] ui-amount">{vehicles.length} 台</div>
+            </div>
+            <div>
+              <div className="ui-sub">車資總計</div>
+              <div className="mt-[2px] ui-amount">${totalCarFares.toLocaleString()}</div>
+            </div>
+          </div>
+
+          {/* 留守計畫與保險名冊匯出 */}
+          <div className="grid grid-cols-2 divide-x divide-slate-200 dark:divide-slate-800">
+            <button
+              type="button"
+              onClick={() => void handleCopyStayBehind()}
+              className="min-h-[48px] text-sm font-semibold text-sky-700 dark:text-sky-400 active:bg-slate-50 dark:active:bg-slate-800"
+            >
+              複製留守計畫
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                downloadInsuranceCsv(data);
+                showToast('已下載保險名冊 CSV');
+              }}
+              className="min-h-[48px] text-sm font-semibold text-sky-700 dark:text-sky-400 active:bg-slate-50 dark:active:bg-slate-800"
+            >
+              下載名冊 CSV
+            </button>
+          </div>
+        </div>
+      </section>
+
+      {/* 1.5 留守平安報備 */}
+      {trip && (
+        <section>
+          <div className="mb-2 flex items-center justify-between gap-2 px-1">
+            <div className="flex items-center">
+              <h2 className="ui-title">留守報平安</h2>
+              <InfoButton
+                title="留守逾時提醒"
+                description="設定預計下山時間與寬限分鐘後，若超過時間仍未按回報平安，系統會透過已設定的推播通知留守人。按下回報全員平安下山後即停止通知。"
+              />
+            </div>
+            <span className="ui-sub">{trip.平安報備狀態 || '尚未出發'}</span>
+          </div>
+
+          <div className="ui-card p-4 space-y-3">
+            <div className="ui-sub tabular-nums">
+              {trip.預計下山時間
+                ? `預計下山：${trip.預計下山時間.replace('T', ' ')}（寬限 ${trip.留守寬限分鐘 ?? 60} 分鐘）`
+                : '尚未設定預計下山時間，點右上「編輯行程」可補填。'}
+            </div>
+
+            {trip.平安報備狀態 === '已平安下山' ? (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-slate-900 dark:text-slate-50">
+                  已回報全員平安下山
+                  {trip.平安報備時間 ? `（${formatTaiwanDateTime(trip.平安報備時間)}）` : ''}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleQuickSafetyStatus('行程中')}
+                  className="ui-btn-text -mr-2"
+                >
+                  改回行程中
+                </button>
+              </div>
+            ) : (
+              <>
+                <p className="ui-sub">
+                  沒有訊號時報平安會延遲送達；若接近逾時請優先改用電話或衛星聯絡留守人。
+                </p>
+                <button
+                  type="button"
+                  onClick={() => handleQuickSafetyStatus('已平安下山')}
+                  className="ui-btn-primary w-full"
+                >
+                  回報全員平安下山
+                </button>
+              </>
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* 2. 車輛編組 */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2 px-1">
+          <h2 className="ui-title">車輛編組（{vehicles.length} 台）</h2>
+          <button type="button" onClick={openNewVehicle} className="ui-btn-text -mr-2">
+            新增車輛
+          </button>
+        </div>
+
+        <div className="space-y-3">
+          {vehicles.map((v) => {
+            const palette = getCarPalette(v.色系標籤);
+            const carMembers = passengersByCar.get(v.車輛ID) || [];
+            const seatLimit = Number(v.座位上限) || 0;
+            const isOverloaded = carMembers.length > seatLimit;
+            const remainingSeats = seatLimit - carMembers.length;
+            const totalFare = Number(v.油錢過路停車總計) || 0;
+            const perPersonFare =
+              carMembers.length > 0 ? Math.round(totalFare / carMembers.length) : 0;
+
+            return (
+              <article
+                key={v.車輛ID}
+                className={
+                  isOverloaded
+                    ? 'overflow-hidden rounded-xl border-2 border-rose-500 dark:border-rose-500 bg-white dark:bg-slate-900'
+                    : 'ui-card'
+                }
+              >
+                <div className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className="h-2.5 w-2.5 shrink-0 rounded-full"
+                          style={{ backgroundColor: palette.swatchHex }}
+                        />
+                        <h3 className="ui-item line-clamp-2 break-words">{v.車輛名稱}</h3>
+                      </div>
+                      <p className="mt-[2px] ui-sub">
+                        {v.色系標籤}車 · {carMembers.length}/{seatLimit} 人
+                        {isOverloaded ? (
+                          <span className="font-semibold text-rose-700 dark:text-rose-400">
+                            （超載 {carMembers.length - seatLimit} 人）
+                          </span>
+                        ) : (
+                          `（剩 ${remainingSeats} 位）`
+                        )}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openEditVehicle(v)}
+                      className="ui-btn-text -mr-2 -mt-2 shrink-0"
+                    >
+                      編輯
+                    </button>
+                  </div>
+
+                  <div className="space-y-1 text-sm text-slate-700 dark:text-slate-200">
+                    <div>
+                      <span className="ui-sub">集合出發：</span>
+                      {v.集合出發地點 || '尚未填寫'}
+                    </div>
+                    <div>
+                      <span className="ui-sub">駕駛：</span>
+                      主駕 {memberNameById(v.主駕駛ID)}
+                      {v.副駕駛ID ? ` · 副駕 ${memberNameById(v.副駕駛ID)}` : ''}
+                    </div>
+                    <div className="tabular-nums">
+                      <span className="ui-sub">油錢過路停車：</span>
+                      <span className="font-semibold text-slate-900 dark:text-slate-50">
+                        ${totalFare.toLocaleString()}
+                      </span>
+                      {carMembers.length > 0 && (
+                        <span className="ui-sub">（每人約 ${perPersonFare.toLocaleString()}）</span>
+                      )}
+                    </div>
+                    <div>
+                      <span className="ui-sub">乘客：</span>
+                      {carMembers.length > 0
+                        ? carMembers.map((m) => m.姓名).join('、')
+                        : '尚未安排乘客'}
+                    </div>
+                    {v.備註 && <p className="ui-sub pt-1">{v.備註}</p>}
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 3. 全體隊員名冊（人車頁保留完整姓名與職稱） */}
+      <section>
+        <div className="mb-2 flex items-center justify-between gap-2 px-1">
+          <button
+            type="button"
+            onClick={() => setShowAllMembers((v) => !v)}
+            className="-ml-2 inline-flex min-h-[48px] items-center gap-1 px-2 text-left"
+          >
+            <h2 className="ui-title">隊員名冊（{members.length} 人）</h2>
+            {showAllMembers ? (
+              <ChevronUp className="h-4 w-4 text-slate-600 dark:text-slate-400" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-slate-600 dark:text-slate-400" aria-hidden="true" />
+            )}
+          </button>
+
+          <button type="button" onClick={() => openNewMember('')} className="ui-btn-text -mr-2">
+            新增隊員
+          </button>
+        </div>
+
+        {showAllMembers && (
+          <div className="ui-card ui-divider">
+            {unassignedMembers.length > 0 && (
+              <div className="bg-amber-50 dark:bg-amber-950/40 px-4 py-3 text-sm text-amber-950 dark:text-amber-200">
+                有 {unassignedMembers.length} 位隊員尚未分車
+              </div>
+            )}
+
+            {members.map((m) => {
+              const car = vehicles.find((v) => v.車輛ID === m.搭乘車輛ID);
+              const palette = getCarPalette(car?.色系標籤);
+              const bloodRevealed = Boolean(revealedBloodIds[m.人員ID]);
+              return (
+                <div key={m.人員ID} className="p-4 space-y-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span
+                          aria-hidden="true"
+                          className="h-2 w-2 shrink-0 rounded-full"
+                          style={{ backgroundColor: palette.swatchHex }}
+                        />
+                        <span className="ui-item break-words">{m.姓名}</span>
+                      </div>
+                      <p className="mt-[2px] ui-sub">
+                        {[car ? `${car.色系標籤}車` : '未分車', m.出發地, m.角色備註]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => openEditMember(m)}
+                      className="ui-btn-text -mr-2 -mt-2 shrink-0"
+                    >
+                      編輯
+                    </button>
+                  </div>
+
+                  {/* 電話與緊急聯絡人（48px 觸控高度） */}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                    {m.手機 ? (
+                      <a
+                        href={`tel:${m.手機.replace(/[^0-9+]/g, '')}`}
+                        className="inline-flex min-h-[48px] items-center gap-1.5 whitespace-nowrap font-semibold text-sky-700 dark:text-sky-400 tabular-nums"
+                      >
+                        <Phone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        <span>{m.手機}</span>
+                      </a>
+                    ) : (
+                      <span className="ui-sub py-2">未填手機</span>
+                    )}
+
+                    {(m.緊急聯絡人 || m.緊急連絡人手機) && (
+                      <div className="flex flex-wrap items-center gap-x-2 text-xs text-slate-600 dark:text-slate-400">
+                        <span>
+                          緊急聯絡：{m.緊急聯絡人 || '未填'}
+                          {m.緊急聯絡人關係 ? `（${m.緊急聯絡人關係}）` : ''}
+                        </span>
+                        {m.緊急連絡人手機 && (
+                          <a
+                            href={`tel:${m.緊急連絡人手機.replace(/[^0-9+]/g, '')}`}
+                            className="inline-flex min-h-[48px] items-center whitespace-nowrap font-semibold text-sky-700 dark:text-sky-400 tabular-nums"
+                          >
+                            {m.緊急連絡人手機}
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {(m.銀行代碼 || m.匯款帳號) && (
+                    <div className="ui-sub tabular-nums break-all">
+                      匯款帳號：{m.銀行代碼 ? `${m.銀行代碼} ` : ''}
+                      {m.匯款帳號}
+                    </div>
+                  )}
+
+                  {/* 血型（僅本人同意分享者顯示，預設遮蔽） */}
+                  {m.血型同意分享 && m.血型 && (
+                    <div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setRevealedBloodIds((prev) => ({
+                            ...prev,
+                            [m.人員ID]: !prev[m.人員ID],
+                          }))
+                        }
+                        className="-ml-2 inline-flex min-h-[48px] items-center gap-2 px-2 text-xs font-semibold text-slate-700 dark:text-slate-300"
+                      >
+                        <span>
+                          血型：{bloodRevealed ? `${m.血型} 型` : '●●（點按檢視）'}
+                        </span>
+                        {bloodRevealed ? (
+                          <EyeOff className="h-4 w-4" aria-hidden="true" />
+                        ) : (
+                          <Eye className="h-4 w-4" aria-hidden="true" />
+                        )}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* 編輯行程 Modal */}
+      <ModalPortal
+        isOpen={tripModalOpen}
+        onClose={() => setTripModalOpen(false)}
+        isDirty={tripDirty}
+      >
+        <div className="ui-sheet">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+            <h3 className="ui-title">編輯行程</h3>
+            <button
+              type="button"
+              onClick={() => setTripModalOpen(false)}
+              className="-mr-2 flex h-12 w-12 items-center justify-center rounded-lg text-slate-600 dark:text-slate-400"
+              aria-label="關閉"
+            >
+              <X className="h-5 w-5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <form
+            onSubmit={saveTrip}
+            onChange={() => setTripDirty(true)}
+            className="mt-4 space-y-4"
+          >
+            <div>
+              <label className="ui-label mb-1">行程名稱</label>
               <input
                 type="text"
                 required
                 value={tripDraft.行程名稱}
                 onChange={(e) => setTripDraft({ ...tripDraft, 行程名稱: e.target.value })}
-                className="input-field"
+                className="ui-input"
               />
             </div>
+
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                  出發日期
-                </label>
+                <label className="ui-label mb-1">出發日期</label>
                 <input
                   type="date"
                   value={tripDraft.出發日期}
@@ -387,13 +731,11 @@ export function TripTab() {
                       天數: computeDays(nextStart, tripDraft.結束日期),
                     });
                   }}
-                  className="input-field text-sm"
+                  className="ui-input"
                 />
               </div>
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                  結束日期
-                </label>
+                <label className="ui-label mb-1">結束日期</label>
                 <input
                   type="date"
                   value={tripDraft.結束日期}
@@ -405,1119 +747,526 @@ export function TripTab() {
                       天數: computeDays(tripDraft.出發日期, nextEnd),
                     });
                   }}
-                  className="input-field text-sm"
+                  className="ui-input"
                 />
               </div>
             </div>
+
             <div className="grid grid-cols-3 gap-3">
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                  天數
-                </label>
+                <label className="ui-label mb-1">天數</label>
                 <input
                   type="number"
                   min={1}
                   value={tripDraft.天數}
                   onChange={(e) => setTripDraft({ ...tripDraft, 天數: Number(e.target.value) })}
-                  className="input-field"
+                  className="ui-input tabular-nums"
                 />
               </div>
               <div className="col-span-2">
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                  緊急聯絡人（留守人）
-                </label>
+                <label className="ui-label mb-1">隊伍留守人</label>
                 <input
                   type="text"
                   value={tripDraft.緊急聯絡人}
                   onChange={(e) => setTripDraft({ ...tripDraft, 緊急聯絡人: e.target.value })}
-                  className="input-field text-sm"
+                  className="ui-input"
                 />
               </div>
             </div>
+
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                總集合地點
-              </label>
+              <label className="ui-label mb-1">總集合地點</label>
               <input
                 type="text"
                 value={tripDraft.總集合地點}
                 onChange={(e) => setTripDraft({ ...tripDraft, 總集合地點: e.target.value })}
-                className="input-field text-sm"
+                className="ui-input"
               />
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 border-t border-slate-200 dark:border-slate-800 pt-3">
+              <div>
+                <label className="ui-label mb-1">預計下山時間（台灣時間）</label>
+                <input
+                  type="datetime-local"
+                  value={tripDraft.預計下山時間 || ''}
+                  onChange={(e) => setTripDraft({ ...tripDraft, 預計下山時間: e.target.value })}
+                  className="ui-input"
+                />
+              </div>
+              <div>
+                <label className="ui-label mb-1">留守寬限時間（分鐘）</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={720}
+                  step={15}
+                  value={tripDraft.留守寬限分鐘 ?? 60}
+                  onChange={(e) =>
+                    setTripDraft({ ...tripDraft, 留守寬限分鐘: Number(e.target.value) })
+                  }
+                  className="ui-input tabular-nums"
+                />
+              </div>
+            </div>
+
             <div>
-              <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                行程備註
-              </label>
+              <label className="ui-label mb-1">天氣預報山區地點</label>
+              <select
+                value={tripDraft.山區地點 || '奇萊主山南峰'}
+                onChange={(e) => setTripDraft({ ...tripDraft, 山區地點: e.target.value })}
+                className="ui-input"
+              >
+                {TAIWAN_MOUNTAIN_SPOTS.map((s) => (
+                  <option key={s.id} value={s.name}>
+                    {s.name}（{s.elevationM}m）
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="ui-label mb-1">行程備註</label>
               <textarea
                 rows={2}
                 value={tripDraft.備註}
                 onChange={(e) => setTripDraft({ ...tripDraft, 備註: e.target.value })}
-                className="input-field text-sm"
+                className="ui-input"
               />
             </div>
 
-            {/* 留守逾時提醒與目標山區設定（D2 + D3） */}
-            <div className="rounded-xl border-2 border-emerald-300 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/20 p-3 space-y-2.5">
-              <div className="text-xs font-extrabold text-emerald-900 dark:text-emerald-200">
-                留守逾時提醒 & 氣象預報山區地點
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
-                    預計下山時間（台灣時間）
-                  </label>
-                  <input
-                    type="datetime-local"
-                    value={tripDraft.預計下山時間 || ''}
-                    onChange={(e) =>
-                      setTripDraft({ ...tripDraft, 預計下山時間: e.target.value })
-                    }
-                    className="input-field text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
-                    留守寬限時間（分鐘）
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={720}
-                    step={15}
-                    value={tripDraft.留守寬限分鐘 ?? 60}
-                    onChange={(e) =>
-                      setTripDraft({ ...tripDraft, 留守寬限分鐘: Number(e.target.value) })
-                    }
-                    className="input-field text-sm"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
-                  目標山區（連動 Open-Meteo 天氣與日落）
-                </label>
-                <select
-                  value={tripDraft.山區地點 || '奇萊主山南峰'}
-                  onChange={(e) => setTripDraft({ ...tripDraft, 山區地點: e.target.value })}
-                  className="input-field text-sm font-bold"
-                >
-                  {TAIWAN_MOUNTAIN_SPOTS.map((s) => (
-                    <option key={s.id} value={s.name}>
-                      [{s.group}] {s.name}（{s.elevationM}m）
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="flex gap-2 pt-1">
-              <button type="submit" className="btn-primary flex-1">
-                <Save className="h-4 w-4" />
-                儲存行程
+            <div className="flex gap-2 pt-2">
+              <button type="submit" className="ui-btn-primary flex-1">
+                儲存
               </button>
               <button
                 type="button"
-                onClick={() => setEditingTrip(false)}
-                className="btn-secondary"
+                onClick={() => setTripModalOpen(false)}
+                className="ui-btn-secondary"
               >
                 取消
               </button>
             </div>
           </form>
-        ) : (
-          <div className="p-4 space-y-3">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-sm">
-              <div className="flex items-start gap-2">
-                <Calendar className="h-4 w-4 mt-0.5 shrink-0 text-sky-600 dark:text-sky-400" />
-                <div>
-                  <span className="font-bold text-slate-900 dark:text-slate-100">
-                    {trip?.出發日期 || '未定'} ~ {trip?.結束日期 || '未定'}
-                  </span>
-                  {trip?.天數 ? (
-                    <span className="ml-2 inline-block whitespace-nowrap rounded-full bg-sky-100 dark:bg-sky-900/60 px-2 py-0.5 text-xs font-bold text-sky-800 dark:text-sky-200">
-                      共 {trip.天數} 天
-                    </span>
-                  ) : null}
-                </div>
-              </div>
-              <div className="flex items-start gap-2">
-                <PhoneCall className="h-4 w-4 mt-0.5 shrink-0 text-rose-600 dark:text-rose-400" />
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                  {trip?.緊急聯絡人 || '未設定緊急聯絡人'}
-                </span>
-              </div>
-              <div className="flex items-start gap-2 sm:col-span-2">
-                <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                  總集合：{trip?.總集合地點 || '未設定'}
-                </span>
-              </div>
-            </div>
-
-            {trip?.備註 && (
-              <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/70 px-3 py-2 text-xs font-medium text-amber-950 dark:text-amber-200">
-                {trip.備註}
-              </div>
-            )}
-
-            {/* 留守逾時報平安狀態卡（D2） */}
-            {trip && (
-              <div
-                className={`rounded-2xl border-2 p-3 space-y-2 ${
-                  trip.平安報備狀態 === '已平安下山'
-                    ? 'border-emerald-400 dark:border-emerald-700 bg-emerald-50/70 dark:bg-emerald-950/30'
-                    : 'border-sky-300 dark:border-sky-800 bg-sky-50/60 dark:bg-sky-950/25'
-                }`}
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900 dark:text-white">
-                    <ShieldCheck className="h-4 w-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
-                    <span>留守平安報備：{trip.平安報備狀態 || '尚未出發'}</span>
-                  </div>
-                  {trip.預計下山時間 ? (
-                    <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-700 dark:text-slate-200">
-                      <Clock className="h-3.5 w-3.5" />
-                      預計下山 {trip.預計下山時間.replace('T', ' ')}（+{trip.留守寬限分鐘 ?? 60}分）
-                    </span>
-                  ) : (
-                    <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                      點「編輯行程」可設定預計下山時間
-                    </span>
-                  )}
-                </div>
-
-                {trip.平安報備狀態 === '已平安下山' ? (
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1 text-xs font-extrabold text-emerald-800 dark:text-emerald-300">
-                      <CheckCircle2 className="h-4 w-4" />
-                      已報平安並停止逾時推播
-                      {trip.平安報備時間 ? `（${formatTaiwanDateTime(trip.平安報備時間)}）` : ''}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickSafetyStatus('行程中')}
-                      className="min-h-[44px] rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-3 py-1 text-xs font-bold text-slate-700 dark:text-slate-200"
-                    >
-                      改回行程中
-                    </button>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <div className="flex items-start gap-1.5 text-xs font-semibold text-amber-950 dark:text-amber-200">
-                      <AlertTriangle className="h-4 w-4 shrink-0 mt-0.5 text-amber-800 dark:text-amber-400" />
-                      <span>
-                        逾時未報平安時，GAS 定時觸發器將自動推播通知留守人；<strong>若山區沒有訊號，報平安可能延遲送達</strong>，請適時使用衛星通訊器或電話聯繫。
-                      </span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => handleQuickSafetyStatus('已平安下山')}
-                      className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-emerald-700 px-4 py-2 text-sm font-extrabold text-white active:scale-95"
-                    >
-                      <CheckCircle2 className="h-4 w-4" />
-                      回報全員平安下山（停止留守逾時警報）
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* 自動計算唯讀摘要 */}
-            <div className="readonly-surface grid grid-cols-3 divide-x divide-slate-300 dark:divide-slate-700 p-2.5 text-center">
-              <div>
-                <div className="text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
-                  隊員／總座位
-                </div>
-                <div className="text-base font-extrabold text-slate-900 dark:text-white">
-                  {members.length} / {totalSeats}
-                </div>
-              </div>
-              <div>
-                <div className="text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
-                  出車數
-                </div>
-                <div className="text-base font-extrabold text-slate-900 dark:text-white">
-                  {vehicles.length} 台
-                </div>
-              </div>
-              <div>
-                <div className="text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
-                  總車資（自動分帳）
-                </div>
-                <div className="text-base font-extrabold text-slate-900 dark:text-white">
-                  ${totalCarFares.toLocaleString()}
-                </div>
-              </div>
-            </div>
-
-            {/* 留守計畫與保險名冊一鍵匯出 */}
-            <div className="grid grid-cols-2 gap-2 pt-0.5">
-              <button
-                type="button"
-                onClick={() => void handleCopyStayBehind()}
-                className="btn-secondary py-2 px-3 text-xs"
-              >
-                <Copy className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-                複製留守計畫
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  downloadInsuranceCsv(data);
-                  showToast('已下載保險／入園名冊 CSV（Excel 可直接開啟）');
-                }}
-                className="btn-secondary py-2 px-3 text-xs"
-              >
-                <Download className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                匯出保險名冊 CSV
-              </button>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* 2. 車輛編組（莫蘭迪六色系連動） */}
-      <section className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Car className="h-5 w-5 text-slate-700 dark:text-sky-400" />
-            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-              車輛與共乘編組（{vehicles.length} 台）
-            </h2>
-          </div>
-          <button type="button" onClick={openNewVehicle} className="btn-secondary py-2 px-3 text-xs">
-            <Plus className="h-4 w-4" />
-            新增車輛
-          </button>
         </div>
+      </ModalPortal>
 
-        <div className="space-y-3">
-          {vehicles.map((v) => {
-            const palette = getCarPalette(v.色系標籤);
-            const carMembers = passengersByCar.get(v.車輛ID) || [];
-            const seatLimit = Number(v.座位上限) || 0;
-            const remainingSeats = seatLimit - carMembers.length;
-            const totalFare = Number(v.油錢過路停車總計) || 0;
-            const perPersonFare = carMembers.length > 0 ? Math.round(totalFare / carMembers.length) : 0;
-
-            return (
-              <article
-                key={v.車輛ID}
-                className={`overflow-hidden rounded-2xl border-2 shadow-sm ${palette.cardBg} ${palette.cardBorder}`}
-              >
-                {/* 莫蘭迪標題列（車名可換行兩行，編輯／刪除按鈕 ≥ 48px 且拉開間距） */}
-                <div className={`flex items-start justify-between gap-2 px-4 py-3 ${palette.headerBg}`}>
-                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
-                    <span
-                      className="mt-1 h-4 w-4 rounded-full shrink-0 ring-2 ring-white/80 dark:ring-slate-900"
-                      style={{ backgroundColor: palette.swatchHex }}
-                    />
-                    <div className="min-w-0">
-                      <h3 className={`text-base font-extrabold leading-snug line-clamp-2 break-words ${palette.badgeText}`}>
-                        {v.車輛名稱}
-                      </h3>
-                      <div className="mt-0.5 text-xs font-bold text-slate-700 dark:text-slate-200">
-                        {v.色系標籤}車 · {v.車輛ID}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => openEditVehicle(v)}
-                      className="icon-btn text-slate-800 dark:text-slate-100"
-                      aria-label={`編輯${v.車輛名稱}`}
-                    >
-                      <Edit3 className="h-4 w-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteVehicle(v)}
-                      className="icon-btn text-rose-700 dark:text-rose-400"
-                      aria-label={`刪除${v.車輛名稱}`}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="p-4 space-y-3">
-                  {/* 集合地點與駕駛 */}
-                  <div className="space-y-2 text-sm">
-                    <div className="flex items-start gap-2">
-                      <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-300" />
-                      <span className="font-bold text-slate-900 dark:text-slate-100">
-                        集合出發：{v.集合出發地點 || '未填寫'}
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-bold text-slate-600 dark:text-slate-300">主駕：</span>
-                      <MemberBadge memberId={v.主駕駛ID} members={members} vehicles={vehicles} />
-                      <span className="font-bold text-slate-600 dark:text-slate-300 ml-1">副駕：</span>
-                      <MemberBadge memberId={v.副駕駛ID} members={members} vehicles={vehicles} fallbackText="無" />
-                    </div>
-                  </div>
-
-                  {/* 自動計算唯讀區：座位與車資 */}
-                  <div className="readonly-surface grid grid-cols-3 gap-2 p-2.5 text-center bg-white/75 dark:bg-slate-950/50">
-                    <div>
-                      <div className="text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
-                        搭乘 / 上限
-                      </div>
-                      <div
-                        className={`text-sm font-extrabold ${
-                          remainingSeats < 0
-                            ? 'text-rose-600 dark:text-rose-400'
-                            : 'text-slate-900 dark:text-white'
-                        }`}
-                      >
-                        {carMembers.length} / {seatLimit} 人
-                      </div>
-                      <div
-                        className={`text-xs font-bold ${
-                          remainingSeats < 0
-                            ? 'text-rose-600 dark:text-rose-400'
-                            : remainingSeats === 0
-                              ? 'text-amber-700 dark:text-amber-300'
-                              : 'text-emerald-700 dark:text-emerald-300'
-                        }`}
-                      >
-                        {remainingSeats < 0
-                          ? `超載 ${Math.abs(remainingSeats)} 位`
-                          : remainingSeats === 0
-                            ? '已滿座'
-                            : `剩餘 ${remainingSeats} 位`}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
-                        油錢過路停車
-                      </div>
-                      <div className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center justify-center gap-1">
-                        <Fuel className="h-3.5 w-3.5 opacity-70" />
-                        ${totalFare.toLocaleString()}
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-600 dark:text-slate-300">
-                        計入主駕代付
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="text-xs font-bold text-slate-500 dark:text-slate-600 dark:text-slate-300">
-                        每人應攤車資
-                      </div>
-                      <div className="text-sm font-extrabold text-sky-800 dark:text-sky-300">
-                        {carMembers.length > 0 ? `$${perPersonFare.toLocaleString()}` : '—'}
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-600 dark:text-slate-300">
-                        自動計算
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* 車上乘客清單 */}
-                  <div className="space-y-1.5">
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                        同車隊員（點名字可編輯）
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => openNewMember(v.車輛ID)}
-                        className="text-xs font-bold text-sky-700 dark:text-sky-300 hover:underline"
-                      >
-                        + 加人到此車
-                      </button>
-                    </div>
-                    {carMembers.length === 0 ? (
-                      <div className="text-xs text-slate-500 dark:text-slate-600 dark:text-slate-300 italic">
-                        尚無隊員指派搭乘此車
-                      </div>
-                    ) : (
-                      <div className="flex flex-wrap gap-1.5">
-                        {carMembers.map((m) => (
-                          <button
-                            key={m.人員ID}
-                            type="button"
-                            onClick={() => openEditMember(m)}
-                            className="active:scale-95 transition-transform"
-                          >
-                            <MemberBadge
-                              memberId={m.人員ID}
-                              members={members}
-                              vehicles={vehicles}
-                              size="md"
-                            />
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {v.備註 && (
-                    <p className="text-xs text-slate-600 dark:text-slate-300 border-t border-black/10 dark:border-white/10 pt-2">
-                      備註：{v.備註}
-                    </p>
-                  )}
-                </div>
-              </article>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* 3. 全體隊員名冊 */}
-      <section className="editable-surface overflow-hidden">
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 px-4 py-3">
-          <button
-            type="button"
-            onClick={() => setShowAllMembers((v) => !v)}
-            className="flex items-center gap-2 text-left"
-          >
-            <Users className="h-5 w-5 text-slate-700 dark:text-sky-400" />
-            <h2 className="text-base font-extrabold text-slate-900 dark:text-white">
-              全體隊員名冊（{members.length} 人）
-            </h2>
-            {showAllMembers ? (
-              <ChevronUp className="h-4 w-4 text-slate-500" />
-            ) : (
-              <ChevronDown className="h-4 w-4 text-slate-500" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => openNewMember('')}
-            className="btn-secondary py-2 px-3 text-xs"
-          >
-            <UserPlus className="h-4 w-4" />
-            新增隊員
-          </button>
-        </div>
-
-        {showAllMembers && (
-          <div className="divide-y divide-slate-200 dark:divide-slate-800">
-            {unassignedMembers.length > 0 && (
-              <div className="bg-amber-50 dark:bg-amber-950/40 px-4 py-2 text-xs font-bold text-amber-900 dark:text-amber-300">
-                有 {unassignedMembers.length} 位隊員尚未指派搭乘車輛
-              </div>
-            )}
-            {members.map((m) => (
-                <div
-                  key={m.人員ID}
-                  className="px-4 py-3 space-y-2"
-                >
-                  {/* 頂部列：姓名徽章 + 編輯／刪除按鈕（窄螢幕自動換行絕不重疊） */}
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <MemberBadge
-                          memberId={m.人員ID}
-                          members={members}
-                          vehicles={vehicles}
-                          showCarName
-                          size="md"
-                        />
-                        <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                          {m.人員ID} · {m.出發地 || '未填出發地'}
-                        </span>
-                      </div>
-                      {m.角色備註 && (
-                        <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                          {m.角色備註}
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex shrink-0 items-center gap-2.5 ml-auto">
-                      <button
-                        type="button"
-                        onClick={() => openEditMember(m)}
-                        className="icon-btn text-slate-800 dark:text-slate-100"
-                        aria-label={`編輯${m.姓名}`}
-                      >
-                        <Edit3 className="h-4 w-4" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => deleteMember(m)}
-                        className="icon-btn text-rose-700 dark:text-rose-400"
-                        aria-label={`移除${m.姓名}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </div>
-                  </div>
-
-                  <div className="min-w-0 space-y-1.5">
-                    {/* 手機（≥ 48px 觸控高度且號碼不斷行） */}
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                      {m.手機 ? (
-                        <a
-                          href={`tel:${m.手機.replace(/[^0-9+]/g, '')}`}
-                          className="inline-flex min-h-[48px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 px-3 py-2 font-extrabold text-sky-800 dark:text-sky-200 active:scale-95"
-                        >
-                          <Phone className="h-4 w-4 shrink-0" />
-                          {m.手機}
-                        </a>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                          <Phone className="h-3.5 w-3.5" />
-                          未填手機
-                        </span>
-                      )}
-                    </div>
-
-                    {/* 緊急聯絡人 */}
-                    {(m.緊急聯絡人 || m.緊急連絡人手機) && (
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-xl bg-rose-50/90 dark:bg-rose-950/35 border border-rose-300/80 dark:border-rose-800/60 px-3 py-2 text-xs text-rose-950 dark:text-rose-200">
-                        <ShieldAlert className="h-4 w-4 shrink-0 text-rose-700 dark:text-rose-400" />
-                        <span className="font-bold">
-                          緊急聯絡：{m.緊急聯絡人 || '未填'}
-                          {m.緊急聯絡人關係 ? `（${m.緊急聯絡人關係}）` : ''}
-                        </span>
-                        {m.緊急連絡人手機 && (
-                          <a
-                            href={`tel:${m.緊急連絡人手機.replace(/[^0-9+]/g, '')}`}
-                            className="inline-flex min-h-[48px] items-center rounded-lg bg-white/80 dark:bg-slate-900/70 px-2.5 font-extrabold text-rose-800 dark:text-rose-200 underline"
-                          >
-                            {m.緊急連絡人手機}
-                          </a>
-                        )}
-                      </div>
-                    )}
-
-                    {/* 匯款帳號（支援換行不截斷） */}
-                    {(m.銀行代碼 || m.匯款帳號) && (
-                      <div className="inline-flex flex-wrap items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-300 break-all">
-                        <Landmark className="h-3.5 w-3.5 shrink-0" />
-                        <span className="font-mono">
-                          {m.銀行代碼 ? `(${m.銀行代碼}) ` : ''}
-                          {m.匯款帳號}
-                        </span>
-                      </div>
-                    )}
-
-                    {/* 緊急血型（僅保留血型；須本人同意且預設遮蔽，點擊暫時顯示） */}
-                    {m.血型同意分享 && m.血型 && (
-                      <div>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setRevealedBloodIds((prev) => ({
-                              ...prev,
-                              [m.人員ID]: !prev[m.人員ID],
-                            }))
-                          }
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 px-3 py-1.5 text-xs font-extrabold text-rose-900 dark:text-rose-200 active:scale-95"
-                        >
-                          <Droplets className="h-3.5 w-3.5 text-rose-700 dark:text-rose-400" />
-                          <span>
-                            緊急血型：{revealedBloodIds[m.人員ID] ? `${m.血型} 型` : '●●（點按檢視）'}
-                          </span>
-                          {revealedBloodIds[m.人員ID] ? (
-                            <EyeOff className="h-3.5 w-3.5" />
-                          ) : (
-                            <Eye className="h-3.5 w-3.5" />
-                          )}
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                </div>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* 車輛新增／編輯 Modal（透過 Portal 渲染） */}
+      {/* 車輛新增／編輯 Modal */}
       <ModalPortal
         isOpen={vehicleModalOpen}
         onClose={() => setVehicleModalOpen(false)}
         isDirty={vehicleDirty}
       >
-        <div className="modal-sheet">
+        <div className="ui-sheet">
           <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-            <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-              {editingVehicleId ? '編輯車輛資訊' : '新增車輛'}
-            </h3>
+            <h3 className="ui-title">{editingVehicleId ? '編輯車輛' : '新增車輛'}</h3>
             <button
               type="button"
               onClick={() => setVehicleModalOpen(false)}
-              className="flex h-12 w-12 items-center justify-center rounded-xl text-slate-600 dark:text-slate-300"
+              className="-mr-2 flex h-12 w-12 items-center justify-center rounded-lg text-slate-600 dark:text-slate-400"
               aria-label="關閉"
             >
-              <X className="h-5 w-5" />
+              <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
 
           <form
             onSubmit={saveVehicle}
             onChange={() => setVehicleDirty(true)}
-            className="mt-4 space-y-3.5"
+            className="mt-4 space-y-4"
           >
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                  車輛名稱 *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={vehicleDraft.車輛名稱}
-                  onChange={(e) => setVehicleDraft({ ...vehicleDraft, 車輛名稱: e.target.value })}
-                  placeholder="例：1車・藍鯨休旅"
-                  className="input-field"
-                />
-              </div>
+            <div>
+              <label className="ui-label mb-1">車輛名稱</label>
+              <input
+                type="text"
+                required
+                value={vehicleDraft.車輛名稱}
+                onChange={(e) => setVehicleDraft({ ...vehicleDraft, 車輛名稱: e.target.value })}
+                placeholder="例如：1車・Forester"
+                className="ui-input"
+              />
+            </div>
 
-              <div>
-                <label className="mb-1.5 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                  莫蘭迪色系標籤（全 App 連動）
-                </label>
-                <div className="grid grid-cols-6 gap-2">
-                  {CAR_COLOR_OPTIONS.map((tag) => {
-                    const p = MORANDI_COLORS[tag];
-                    const selected = vehicleDraft.色系標籤 === tag;
-                    return (
-                      <button
-                        key={tag}
-                        type="button"
-                        onClick={() => setVehicleDraft({ ...vehicleDraft, 色系標籤: tag })}
-                        className={`flex flex-col items-center gap-1 rounded-xl border-2 py-2 text-xs font-extrabold transition-all ${
-                          selected
-                            ? 'border-slate-900 dark:border-white scale-105 shadow-sm'
-                            : 'border-transparent bg-slate-100 dark:bg-slate-800 opacity-80'
-                        }`}
-                      >
-                        <span
-                          className="h-5 w-5 rounded-full"
-                          style={{ backgroundColor: p.swatchHex }}
-                        />
-                        <span>{tag}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                  集合出發地點
-                </label>
-                <input
-                  type="text"
-                  value={vehicleDraft.集合出發地點}
-                  onChange={(e) =>
-                    setVehicleDraft({ ...vehicleDraft, 集合出發地點: e.target.value })
-                  }
-                  placeholder="例：板橋車站北二門（04:30）"
-                  className="input-field text-sm"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                    主駕駛（車資代付者）
-                  </label>
-                  <select
-                    value={vehicleDraft.主駕駛ID}
-                    onChange={(e) =>
-                      setVehicleDraft({ ...vehicleDraft, 主駕駛ID: e.target.value })
-                    }
-                    className="input-field text-sm"
-                  >
-                    <option value="">— 未指定 —</option>
-                    {members.map((m) => (
-                      <option key={m.人員ID} value={m.人員ID}>
-                        {m.姓名}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                    副駕駛
-                  </label>
-                  <select
-                    value={vehicleDraft.副駕駛ID}
-                    onChange={(e) =>
-                      setVehicleDraft({ ...vehicleDraft, 副駕駛ID: e.target.value })
-                    }
-                    className="input-field text-sm"
-                  >
-                    <option value="">— 無 —</option>
-                    {members.map((m) => (
-                      <option key={m.人員ID} value={m.人員ID}>
-                        {m.姓名}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                    座位上限
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={12}
-                    value={vehicleDraft.座位上限}
-                    onChange={(e) =>
-                      setVehicleDraft({ ...vehicleDraft, 座位上限: Number(e.target.value) })
-                    }
-                    className="input-field"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                    油錢過路停車總計（元）
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={10}
-                    value={vehicleDraft.油錢過路停車總計}
-                    onChange={(e) =>
-                      setVehicleDraft({
-                        ...vehicleDraft,
-                        油錢過路停車總計: Number(e.target.value),
-                      })
-                    }
-                    className="input-field"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                  車輛備註
-                </label>
-                <input
-                  type="text"
-                  value={vehicleDraft.備註}
-                  onChange={(e) => setVehicleDraft({ ...vehicleDraft, 備註: e.target.value })}
-                  placeholder="例：雪鏈、車頂箱空間..."
-                  className="input-field text-sm"
-                />
-              </div>
-
-              {/* 緊急血型（僅保留血型、選填、須取得本人同意、預設遮蔽、登出即清除本機） */}
-              <div className="rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/40 dark:bg-rose-950/20 p-3 space-y-2.5">
-                <div className="text-xs font-extrabold text-rose-900 dark:text-rose-200">
-                  緊急應變血型（選填・需當事人同意・畫面預設遮蔽）
-                </div>
-                <label className="flex items-start gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(memberDraft.血型同意分享)}
-                    onChange={(e) =>
-                      setMemberDraft({
-                        ...memberDraft,
-                        血型同意分享: e.target.checked,
-                        血型: e.target.checked ? memberDraft.血型 || '' : '',
-                      })
-                    }
-                    className="mt-0.5 h-5 w-5 accent-rose-700 shrink-0"
-                  />
-                  <span>
-                    已取得隊員本人同意，僅分享「血型」供本趟行程緊急救難使用（登出時會一併清除本機快取）
-                  </span>
-                </label>
-
-                {memberDraft.血型同意分享 && (
-                  <div>
-                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                      血型
-                    </label>
-                    <select
-                      value={memberDraft.血型 || ''}
-                      onChange={(e) =>
-                        setMemberDraft({ ...memberDraft, 血型: e.target.value as BloodType })
-                      }
-                      className="input-field text-sm font-bold"
+            <div>
+              <label className="ui-label mb-1">車輛代表色</label>
+              <div className="grid grid-cols-3 gap-2">
+                {CAR_COLOR_OPTIONS.map((tag) => {
+                  const p = MORANDI_COLORS[tag];
+                  const active = vehicleDraft.色系標籤 === tag;
+                  return (
+                    <button
+                      key={tag}
+                      type="button"
+                      onClick={() => {
+                        setVehicleDraft({ ...vehicleDraft, 色系標籤: tag });
+                        setVehicleDirty(true);
+                      }}
+                      className={`inline-flex min-h-[48px] items-center justify-center gap-2 rounded-lg text-sm font-semibold transition-colors ${
+                        active
+                          ? 'border-2 border-slate-900 dark:border-sky-400 bg-slate-100 dark:bg-slate-800 text-slate-900 dark:text-slate-50'
+                          : 'border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300'
+                      }`}
                     >
-                      <option value="">— 不填寫 —</option>
-                      <option value="A">A 型</option>
-                      <option value="B">B 型</option>
-                      <option value="O">O 型</option>
-                      <option value="AB">AB 型</option>
-                      <option value="未知">不確定／未知</option>
-                    </select>
-                  </div>
-                )}
+                      <span
+                        aria-hidden="true"
+                        className="h-2.5 w-2.5 rounded-full"
+                        style={{ backgroundColor: p.swatchHex }}
+                      />
+                      <span>{tag}車</span>
+                    </button>
+                  );
+                })}
               </div>
+            </div>
 
-              <div className="flex gap-2 pt-2">
-                <button type="submit" className="btn-primary flex-1">
-                  儲存車輛
-                </button>
+            <div>
+              <label className="ui-label mb-1">集合出發地點</label>
+              <input
+                type="text"
+                value={vehicleDraft.集合出發地點}
+                onChange={(e) =>
+                  setVehicleDraft({ ...vehicleDraft, 集合出發地點: e.target.value })
+                }
+                placeholder="例如：板橋高鐵站北二門 04:30"
+                className="ui-input"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="ui-label mb-1">主駕駛</label>
+                <select
+                  value={vehicleDraft.主駕駛ID}
+                  onChange={(e) => setVehicleDraft({ ...vehicleDraft, 主駕駛ID: e.target.value })}
+                  className="ui-input"
+                >
+                  <option value="">未指定</option>
+                  {members.map((m) => (
+                    <option key={m.人員ID} value={m.人員ID}>
+                      {m.姓名}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="ui-label mb-1">副駕駛</label>
+                <select
+                  value={vehicleDraft.副駕駛ID}
+                  onChange={(e) => setVehicleDraft({ ...vehicleDraft, 副駕駛ID: e.target.value })}
+                  className="ui-input"
+                >
+                  <option value="">無</option>
+                  {members.map((m) => (
+                    <option key={m.人員ID} value={m.人員ID}>
+                      {m.姓名}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="ui-label mb-1">座位上限</label>
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={vehicleDraft.座位上限}
+                  onChange={(e) =>
+                    setVehicleDraft({ ...vehicleDraft, 座位上限: Number(e.target.value) })
+                  }
+                  className="ui-input tabular-nums"
+                />
+              </div>
+              <div>
+                <label className="ui-label mb-1">油錢過路停車（元）</label>
+                <input
+                  type="number"
+                  min={0}
+                  step={10}
+                  value={vehicleDraft.油錢過路停車總計}
+                  onChange={(e) =>
+                    setVehicleDraft({
+                      ...vehicleDraft,
+                      油錢過路停車總計: Number(e.target.value),
+                    })
+                  }
+                  className="ui-input tabular-nums"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="ui-label mb-1">備註</label>
+              <input
+                type="text"
+                value={vehicleDraft.備註}
+                onChange={(e) => setVehicleDraft({ ...vehicleDraft, 備註: e.target.value })}
+                placeholder="例如：備妥雪鏈與車頂箱"
+                className="ui-input"
+              />
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button type="submit" className="ui-btn-primary flex-1">
+                儲存
+              </button>
+              <button
+                type="button"
+                onClick={() => setVehicleModalOpen(false)}
+                className="ui-btn-secondary"
+              >
+                取消
+              </button>
+            </div>
+
+            {editingVehicleId && (
+              <div className="border-t border-slate-200 dark:border-slate-800 pt-2">
                 <button
                   type="button"
-                  onClick={() => setVehicleModalOpen(false)}
-                  className="btn-secondary"
+                  onClick={() => {
+                    const target = vehicles.find((x) => x.車輛ID === editingVehicleId);
+                    if (target) deleteVehicle(target);
+                  }}
+                  className="ui-btn-danger-text w-full"
                 >
-                  取消
+                  刪除這台車
                 </button>
               </div>
-            </form>
-          </div>
+            )}
+          </form>
+        </div>
       </ModalPortal>
 
-      {/* 人員新增／編輯 Modal（透過 Portal 渲染） */}
+      {/* 人員新增／編輯 Modal */}
       <ModalPortal
         isOpen={memberModalOpen}
         onClose={() => setMemberModalOpen(false)}
         isDirty={memberDirty}
       >
-        <div className="modal-sheet">
+        <div className="ui-sheet">
           <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-            <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
-              {editingMemberId ? '編輯隊員資料' : '新增隊員'}
-            </h3>
+            <h3 className="ui-title">{editingMemberId ? '編輯隊員' : '新增隊員'}</h3>
             <button
               type="button"
               onClick={() => setMemberModalOpen(false)}
-              className="flex h-12 w-12 items-center justify-center rounded-xl text-slate-600 dark:text-slate-300"
+              className="-mr-2 flex h-12 w-12 items-center justify-center rounded-lg text-slate-600 dark:text-slate-400"
               aria-label="關閉"
             >
-              <X className="h-5 w-5" />
+              <X className="h-5 w-5" aria-hidden="true" />
             </button>
           </div>
 
           <form
             onSubmit={saveMember}
             onChange={() => setMemberDirty(true)}
-            className="mt-4 space-y-3.5"
+            className="mt-4 space-y-4"
           >
+            <div>
+              <label className="ui-label mb-1">姓名（可附職稱）</label>
+              <input
+                type="text"
+                required
+                value={memberDraft.姓名}
+                onChange={(e) => setMemberDraft({ ...memberDraft, 姓名: e.target.value })}
+                placeholder="例如：阿岳（領隊）"
+                className="ui-input"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                  姓名 *
-                </label>
+                <label className="ui-label mb-1">出發地</label>
                 <input
                   type="text"
-                  required
-                  value={memberDraft.姓名}
-                  onChange={(e) => setMemberDraft({ ...memberDraft, 姓名: e.target.value })}
-                  placeholder="例：阿岳（領隊）"
-                  className="input-field"
+                  value={memberDraft.出發地}
+                  onChange={(e) => setMemberDraft({ ...memberDraft, 出發地: e.target.value })}
+                  placeholder="例如：台北"
+                  className="ui-input"
                 />
               </div>
+              <div>
+                <label className="ui-label mb-1">搭乘車輛</label>
+                <select
+                  value={memberDraft.搭乘車輛ID}
+                  onChange={(e) =>
+                    setMemberDraft({ ...memberDraft, 搭乘車輛ID: e.target.value })
+                  }
+                  className="ui-input"
+                >
+                  <option value="">未分車</option>
+                  {vehicles.map((v) => (
+                    <option key={v.車輛ID} value={v.車輛ID}>
+                      {v.色系標籤}車 · {v.車輛名稱}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
 
+            <div>
+              <label className="ui-label mb-1">角色備註</label>
+              <input
+                type="text"
+                value={memberDraft.角色備註}
+                onChange={(e) => setMemberDraft({ ...memberDraft, 角色備註: e.target.value })}
+                placeholder="例如：領隊、裝備官"
+                className="ui-input"
+              />
+            </div>
+
+            <div>
+              <label className="ui-label mb-1">手機</label>
+              <input
+                type="tel"
+                inputMode="tel"
+                value={memberDraft.手機}
+                onChange={(e) => setMemberDraft({ ...memberDraft, 手機: e.target.value })}
+                placeholder="0912-345-678"
+                className="ui-input tabular-nums"
+              />
+            </div>
+
+            {/* 緊急聯絡人 */}
+            <div className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-3">
+              <div className="ui-label">緊急聯絡人（留守與保險用）</div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                    出發地
-                  </label>
+                  <label className="ui-label mb-1">姓名</label>
                   <input
                     type="text"
-                    value={memberDraft.出發地}
-                    onChange={(e) => setMemberDraft({ ...memberDraft, 出發地: e.target.value })}
-                    placeholder="例：台北"
-                    className="input-field text-sm"
+                    value={memberDraft.緊急聯絡人}
+                    onChange={(e) =>
+                      setMemberDraft({ ...memberDraft, 緊急聯絡人: e.target.value })
+                    }
+                    className="ui-input"
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                    搭乘車輛
-                  </label>
-                  <select
-                    value={memberDraft.搭乘車輛ID}
+                  <label className="ui-label mb-1">關係</label>
+                  <input
+                    type="text"
+                    value={memberDraft.緊急聯絡人關係}
                     onChange={(e) =>
-                      setMemberDraft({ ...memberDraft, 搭乘車輛ID: e.target.value })
+                      setMemberDraft({ ...memberDraft, 緊急聯絡人關係: e.target.value })
                     }
-                    className="input-field text-sm"
-                  >
-                    <option value="">— 未分車 —</option>
-                    {vehicles.map((v) => (
-                      <option key={v.車輛ID} value={v.車輛ID}>
-                        [{v.色系標籤}] {v.車輛名稱}
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="配偶、父母"
+                    className="ui-input"
+                  />
                 </div>
               </div>
-
               <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                  角色備註
-                </label>
-                <input
-                  type="text"
-                  value={memberDraft.角色備註}
-                  onChange={(e) => setMemberDraft({ ...memberDraft, 角色備註: e.target.value })}
-                  placeholder="例：領隊／裝備官／醫藥官"
-                  className="input-field text-sm"
-                />
-              </div>
-
-              <div>
-                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                  手機
-                </label>
+                <label className="ui-label mb-1">緊急聯絡人手機</label>
                 <input
                   type="tel"
                   inputMode="tel"
-                  value={memberDraft.手機}
-                  onChange={(e) => setMemberDraft({ ...memberDraft, 手機: e.target.value })}
-                  placeholder="0912-345-678"
-                  className="input-field text-sm"
+                  value={memberDraft.緊急連絡人手機}
+                  onChange={(e) =>
+                    setMemberDraft({ ...memberDraft, 緊急連絡人手機: e.target.value })
+                  }
+                  className="ui-input tabular-nums"
                 />
               </div>
+            </div>
 
-              <div className="rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/50 dark:bg-rose-950/20 p-3 space-y-2.5">
-                <div className="text-xs font-extrabold text-rose-800 dark:text-rose-300">
-                  緊急聯絡人資訊（入園／投保／山難留守用）
-                </div>
-                <div className="grid grid-cols-2 gap-2.5">
-                  <div>
-                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                      緊急聯絡人
-                    </label>
-                    <input
-                      type="text"
-                      value={memberDraft.緊急聯絡人}
-                      onChange={(e) =>
-                        setMemberDraft({ ...memberDraft, 緊急聯絡人: e.target.value })
-                      }
-                      placeholder="例：王大明"
-                      className="input-field text-sm"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                      緊急聯絡人關係
-                    </label>
-                    <input
-                      type="text"
-                      value={memberDraft.緊急聯絡人關係}
-                      onChange={(e) =>
-                        setMemberDraft({ ...memberDraft, 緊急聯絡人關係: e.target.value })
-                      }
-                      placeholder="例：配偶／父親"
-                      className="input-field text-sm"
-                    />
-                  </div>
-                </div>
+            {/* 收款帳號 */}
+            <div className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-3">
+              <div className="ui-label">收款帳號（選填，分帳頁可複製）</div>
+              <div className="grid grid-cols-3 gap-3">
                 <div>
-                  <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                    緊急連絡人手機
-                  </label>
+                  <label className="ui-label mb-1">銀行代碼</label>
                   <input
-                    type="tel"
-                    inputMode="tel"
-                    value={memberDraft.緊急連絡人手機}
-                    onChange={(e) =>
-                      setMemberDraft({ ...memberDraft, 緊急連絡人手機: e.target.value })
-                    }
-                    placeholder="0987-654-321"
-                    className="input-field text-sm"
+                    type="text"
+                    inputMode="numeric"
+                    value={memberDraft.銀行代碼 || ''}
+                    onChange={(e) => setMemberDraft({ ...memberDraft, 銀行代碼: e.target.value })}
+                    placeholder="004"
+                    className="ui-input tabular-nums"
+                  />
+                </div>
+                <div className="col-span-2">
+                  <label className="ui-label mb-1">帳號</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    value={memberDraft.匯款帳號 || ''}
+                    onChange={(e) => setMemberDraft({ ...memberDraft, 匯款帳號: e.target.value })}
+                    className="ui-input tabular-nums"
                   />
                 </div>
               </div>
+            </div>
 
-              <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-950/50 p-3 space-y-2.5">
-                <div className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                  分帳收款帳號（選填，轉帳結算可一鍵複製）
-                </div>
-                <div className="grid grid-cols-3 gap-2.5">
-                  <div>
-                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                      銀行代碼
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={memberDraft.銀行代碼 || ''}
-                      onChange={(e) =>
-                        setMemberDraft({ ...memberDraft, 銀行代碼: e.target.value })
-                      }
-                      placeholder="例：004"
-                      className="input-field text-sm font-mono"
-                    />
-                  </div>
-                  <div className="col-span-2">
-                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                      匯款帳號
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={memberDraft.匯款帳號 || ''}
-                      onChange={(e) =>
-                        setMemberDraft({ ...memberDraft, 匯款帳號: e.target.value })
-                      }
-                      placeholder="方便下山收款用"
-                      className="input-field text-sm font-mono"
-                    />
-                  </div>
-                </div>
-              </div>
+            {/* 緊急血型（僅保留血型、本人同意、預設遮蔽） */}
+            <div className="space-y-3 border-t border-slate-200 dark:border-slate-800 pt-3">
+              <label className="flex items-start gap-2 text-sm text-slate-800 dark:text-slate-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={Boolean(memberDraft.血型同意分享)}
+                  onChange={(e) => {
+                    setMemberDraft({
+                      ...memberDraft,
+                      血型同意分享: e.target.checked,
+                      血型: e.target.checked ? memberDraft.血型 || '' : '',
+                    });
+                    setMemberDirty(true);
+                  }}
+                  className="mt-1 h-5 w-5 accent-slate-900 dark:accent-sky-400 shrink-0"
+                />
+                <span>已取得本人同意，分享血型供本趟緊急救難使用（畫面預設遮蔽，登出即清除）</span>
+              </label>
 
-              {/* 緊急血型（僅保留血型、選填、須取得本人同意、預設遮蔽、登出即清除本機） */}
-              <div className="rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/40 dark:bg-rose-950/20 p-3 space-y-2.5">
-                <div className="text-xs font-extrabold text-rose-900 dark:text-rose-200">
-                  緊急應變血型（選填・需當事人同意・畫面預設遮蔽）
-                </div>
-                <label className="flex items-start gap-2 text-xs font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(memberDraft.血型同意分享)}
+              {memberDraft.血型同意分享 && (
+                <div>
+                  <label className="ui-label mb-1">血型</label>
+                  <select
+                    value={memberDraft.血型 || ''}
                     onChange={(e) =>
-                      setMemberDraft({
-                        ...memberDraft,
-                        血型同意分享: e.target.checked,
-                        血型: e.target.checked ? memberDraft.血型 || '' : '',
-                      })
+                      setMemberDraft({ ...memberDraft, 血型: e.target.value as BloodType })
                     }
-                    className="mt-0.5 h-5 w-5 accent-rose-700 shrink-0"
-                  />
-                  <span>
-                    已取得隊員本人同意，僅分享「血型」供本趟行程緊急救難使用（登出時會一併清除本機快取）
-                  </span>
-                </label>
+                    className="ui-input"
+                  >
+                    <option value="">不填寫</option>
+                    <option value="A">A 型</option>
+                    <option value="B">B 型</option>
+                    <option value="O">O 型</option>
+                    <option value="AB">AB 型</option>
+                    <option value="未知">不確定</option>
+                  </select>
+                </div>
+              )}
+            </div>
 
-                {memberDraft.血型同意分享 && (
-                  <div>
-                    <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                      血型
-                    </label>
-                    <select
-                      value={memberDraft.血型 || ''}
-                      onChange={(e) =>
-                        setMemberDraft({ ...memberDraft, 血型: e.target.value as BloodType })
-                      }
-                      className="input-field text-sm font-bold"
-                    >
-                      <option value="">— 不填寫 —</option>
-                      <option value="A">A 型</option>
-                      <option value="B">B 型</option>
-                      <option value="O">O 型</option>
-                      <option value="AB">AB 型</option>
-                      <option value="未知">不確定／未知</option>
-                    </select>
-                  </div>
-                )}
-              </div>
+            <div className="flex gap-2 pt-2">
+              <button type="submit" className="ui-btn-primary flex-1">
+                儲存
+              </button>
+              <button
+                type="button"
+                onClick={() => setMemberModalOpen(false)}
+                className="ui-btn-secondary"
+              >
+                取消
+              </button>
+            </div>
 
-              <div className="flex gap-2 pt-2">
-                <button type="submit" className="btn-primary flex-1">
-                  儲存隊員
-                </button>
+            {editingMemberId && (
+              <div className="border-t border-slate-200 dark:border-slate-800 pt-2">
                 <button
                   type="button"
-                  onClick={() => setMemberModalOpen(false)}
-                  className="btn-secondary"
+                  onClick={() => {
+                    const target = members.find((x) => x.人員ID === editingMemberId);
+                    if (target) deleteMember(target);
+                  }}
+                  className="ui-btn-danger-text w-full"
                 >
-                  取消
+                  移除這位隊員
                 </button>
               </div>
-            </form>
-          </div>
+            )}
+          </form>
+        </div>
       </ModalPortal>
     </div>
   );

@@ -29,9 +29,8 @@ export function BottomNav({ activeTab, unreadBoardCount, onChange }: BottomNavPr
   return (
     <nav
       aria-label="主導覽列"
-      className="fixed bottom-0 left-0 right-0 z-30 safe-bottom border-t-2 border-slate-300 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md"
+      className="fixed bottom-0 left-0 right-0 z-30 safe-bottom border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-950/95 backdrop-blur-md"
     >
-      {/* 320px/360px 窄螢幕 7 格全數可見不裁切；130% 超大字體若寬度不足則自動平滑橫滑 */}
       <div className="mx-auto flex max-w-2xl overflow-x-auto no-scrollbar">
         {NAV_ITEMS.map(({ key, label, icon: Icon }) => {
           const isActive = activeTab === key;
@@ -42,29 +41,26 @@ export function BottomNav({ activeTab, unreadBoardCount, onChange }: BottomNavPr
               type="button"
               onClick={() => onChange(key)}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex min-h-[58px] min-w-[44px] flex-1 flex-col items-center justify-center gap-0.5 px-0.5 py-1.5 transition-colors active:bg-slate-100 dark:active:bg-slate-800 ${
+              className={`relative flex min-h-[56px] min-w-[44px] flex-1 flex-col items-center justify-center gap-1 px-0.5 py-2 transition-colors active:bg-slate-100 dark:active:bg-slate-800 ${
                 isActive
-                  ? 'text-sky-800 dark:text-sky-300'
-                  : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white'
+                  ? 'text-sky-700 dark:text-sky-400'
+                  : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100'
               }`}
             >
-              <div
-                className={`relative flex items-center justify-center rounded-2xl px-2 py-1 transition-all ${
-                  isActive
-                    ? 'bg-sky-100 dark:bg-sky-900/60 ring-1 ring-sky-400 dark:ring-sky-500'
-                    : ''
-                }`}
-              >
-                <Icon className="h-5 w-5 stroke-[2.2]" />
+              <span className="relative flex items-center justify-center">
+                <Icon
+                  className={`h-5 w-5 ${isActive ? 'stroke-[2.25]' : 'stroke-[1.75]'}`}
+                  aria-hidden="true"
+                />
                 {showBadge && (
-                  <span className="absolute -right-1.5 -top-1 flex min-w-[18px] items-center justify-center rounded-full bg-rose-700 px-1 text-xs font-black leading-none py-0.5 text-white shadow-sm">
+                  <span className="absolute -right-2.5 -top-1.5 flex min-w-[16px] items-center justify-center rounded-full bg-rose-700 dark:bg-rose-500 px-1 text-xs font-bold leading-[1.2] text-white dark:text-slate-950">
                     {unreadBoardCount > 99 ? '99+' : unreadBoardCount}
                   </span>
                 )}
-              </div>
+              </span>
               <span
-                className={`text-xs leading-tight whitespace-nowrap ${
-                  isActive ? 'font-extrabold' : 'font-bold'
+                className={`text-xs leading-[1.2] whitespace-nowrap ${
+                  isActive ? 'font-semibold' : 'font-normal'
                 }`}
               >
                 {label}
