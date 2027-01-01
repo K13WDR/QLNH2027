@@ -139,7 +139,8 @@ export function TripTab() {
   });
 
   const [showAllMembers, setShowAllMembers] = useState(true);
-  const [revealedBloodIds, setRevealedBloodIds] = useState<Record<string, boolean>>({});
+  const [emergencyInfoMember, setEmergencyInfoMember] = useState<Member | null>(null);
+  const [revealModalMedical, setRevealModalMedical] = useState(false);
   const [verifyPinInput, setVerifyPinInput] = useState('');
   const [newPinInput, setNewPinInput] = useState('');
   const [clearPinChecked, setClearPinChecked] = useState(false);
@@ -1032,15 +1033,15 @@ export function TripTab() {
                           rel="noopener noreferrer"
                           title="點擊開啟 Google 地圖"
                           aria-label={`在 Google 地圖開啟${v.車輛名稱}${labelText}`}
-                          className="inline-flex max-w-[200px] sm:max-w-[260px] items-center gap-1.5 rounded-xl border border-emerald-400/90 dark:border-emerald-600 bg-white/90 dark:bg-slate-900/85 px-2.5 py-1.5 text-xs font-extrabold text-slate-900 dark:text-slate-100 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 active:scale-95 transition-all"
+                          className="inline-flex min-h-[48px] max-w-[200px] sm:max-w-[260px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 px-3 text-xs font-extrabold text-slate-800 dark:text-slate-100 hover:bg-white dark:hover:bg-slate-800 active:scale-95 transition-all"
                         >
-                          <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                          <MapPin className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
                           <span className="truncate">{labelText}</span>
-                          <ExternalLink className="h-3 w-3 shrink-0 text-emerald-700 dark:text-emerald-400 opacity-80" />
+                          <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
                         </a>
                       ) : (
-                        <span className="inline-flex items-center gap-1 rounded-xl border border-slate-300/80 dark:border-slate-600 bg-white/75 dark:bg-slate-900/70 px-2.5 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
-                          <MapPin className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                        <span className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 px-3 text-xs font-bold text-slate-500 dark:text-slate-400">
+                          <MapPin className="h-4 w-4 shrink-0 opacity-70" />
                           <span>{labelText}</span>
                         </span>
                       );
@@ -1234,8 +1235,8 @@ export function TripTab() {
                   key={m.人員ID}
                   className="px-4 py-3 space-y-2"
                 >
-                  {/* 頂部列：姓名徽章 + 手機靠右 + 編輯／刪除按鈕（窄螢幕自動換行絕不重疊） */}
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  {/* 頂部列：姓名徽章 + 編輯／刪除按鈕（手機窄螢幕不錯位） */}
+                  <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <MemberBadge
@@ -1272,21 +1273,7 @@ export function TripTab() {
                       )}
                     </div>
 
-                    <div className="flex flex-wrap shrink-0 items-center gap-2 ml-auto">
-                      {m.手機 ? (
-                        <a
-                          href={`tel:${m.手機.replace(/[^0-9+]/g, '')}`}
-                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 px-2.5 py-1.5 text-xs font-extrabold text-sky-800 dark:text-sky-200 active:scale-95"
-                        >
-                          <Phone className="h-3.5 w-3.5 shrink-0" />
-                          {m.手機}
-                        </a>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 px-2 py-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                          <Phone className="h-3 w-3" />
-                          未填手機
-                        </span>
-                      )}
+                    <div className="flex shrink-0 items-center gap-2 ml-auto">
                       <button
                         type="button"
                         onClick={() => openEditMember(m)}
@@ -1306,60 +1293,42 @@ export function TripTab() {
                     </div>
                   </div>
 
-                  {/* 緊急聯絡人與緊急醫療資訊各自獨立一行，標題完整寫清楚 */}
+                  {/* 第二列：手機撥號（回原位） + 緊急資訊彈窗按鈕 */}
                   <div className="min-w-0 space-y-1.5 text-xs">
-                    {(m.緊急聯絡人 || m.緊急連絡人手機) && (
-                      <div>
-                        <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg border border-rose-300/80 dark:border-rose-800/60 bg-rose-50/90 dark:bg-rose-950/35 px-2.5 py-1 text-rose-950 dark:text-rose-200">
-                          <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-rose-700 dark:text-rose-400" />
-                          <span className="font-bold">
-                            緊急聯絡人：{m.緊急聯絡人 || '未填'}
-                            {m.緊急聯絡人關係 ? `（${m.緊急聯絡人關係}）` : ''}
-                          </span>
-                          {m.緊急連絡人手機 && (
-                            <a
-                              href={`tel:${m.緊急連絡人手機.replace(/[^0-9+]/g, '')}`}
-                              className="font-extrabold text-rose-800 dark:text-rose-200 underline whitespace-nowrap"
-                            >
-                              {m.緊急連絡人手機}
-                            </a>
-                          )}
+                    <div className="flex flex-wrap items-center gap-2">
+                      {m.手機 ? (
+                        <a
+                          href={`tel:${m.手機.replace(/[^0-9+]/g, '')}`}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 px-3 py-1.5 font-extrabold text-sky-800 dark:text-sky-200 active:scale-95"
+                        >
+                          <Phone className="h-3.5 w-3.5 shrink-0" />
+                          {m.手機}
+                        </a>
+                      ) : (
+                        <span className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 px-3 py-1.5 font-semibold text-slate-500 dark:text-slate-400">
+                          <Phone className="h-3.5 w-3.5" />
+                          未填手機
                         </span>
-                      </div>
-                    )}
+                      )}
 
-                    {m.血型同意分享 && (m.血型 || m.藥物過敏 || m.慢性病史) && (
-                      <div>
+                      {Boolean(
+                        m.緊急聯絡人 ||
+                          m.緊急連絡人手機 ||
+                          (m.血型同意分享 && (m.血型 || m.藥物過敏 || m.慢性病史)),
+                      ) && (
                         <button
                           type="button"
-                          onClick={() =>
-                            setRevealedBloodIds((prev) => ({
-                              ...prev,
-                              [m.人員ID]: !prev[m.人員ID],
-                            }))
-                          }
-                          className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-rose-300 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 px-2.5 py-1 text-left font-extrabold text-rose-900 dark:text-rose-200 active:scale-95"
+                          onClick={() => {
+                            setRevealModalMedical(false);
+                            setEmergencyInfoMember(m);
+                          }}
+                          className="inline-flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 px-3 py-1.5 font-extrabold text-rose-800 dark:text-rose-200 active:scale-95"
                         >
-                          <Droplets className="h-3.5 w-3.5 shrink-0 text-rose-700 dark:text-rose-400" />
-                          <span>
-                            {revealedBloodIds[m.人員ID]
-                              ? [
-                                  m.血型 ? `血型:${m.血型}型` : '',
-                                  m.藥物過敏 ? `藥物過敏:${m.藥物過敏}` : '',
-                                  m.慢性病史 ? `慢性病史:${m.慢性病史}` : '',
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ')
-                              : '緊急醫療資訊（血型／藥物過敏／慢性病史）：●●（點按檢視）'}
-                          </span>
-                          {revealedBloodIds[m.人員ID] ? (
-                            <EyeOff className="h-3.5 w-3.5 shrink-0" />
-                          ) : (
-                            <Eye className="h-3.5 w-3.5 shrink-0" />
-                          )}
+                          <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-rose-700 dark:text-rose-400" />
+                          <span>緊急資訊</span>
                         </button>
-                      </div>
-                    )}
+                      )}
+                    </div>
 
                     {/* 匯款帳號（支援換行不截斷） */}
                     {(m.銀行代碼 || m.匯款帳號) && (
@@ -2035,6 +2004,168 @@ export function TripTab() {
               </div>
             </form>
           </div>
+      </ModalPortal>
+
+      {/* 隊員緊急資訊彈窗（緊急聯絡人 + 緊急醫療資訊，免 PIN 即可檢視） */}
+      <ModalPortal
+        isOpen={Boolean(emergencyInfoMember)}
+        onClose={() => setEmergencyInfoMember(null)}
+      >
+        {emergencyInfoMember && (
+          <div className="modal-sheet space-y-4">
+            <div className="flex items-center justify-between gap-2 border-b border-rose-200 dark:border-rose-800 pb-3">
+              <div className="flex items-center gap-2 text-rose-800 dark:text-rose-300 min-w-0">
+                <ShieldAlert className="h-5 w-5 shrink-0" />
+                <div className="min-w-0">
+                  <h3 className="text-base font-black leading-tight truncate">
+                    {emergencyInfoMember.姓名} — 緊急資訊
+                  </h3>
+                  <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                    山難急救免 PIN 即可查閱（離線可用）
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEmergencyInfoMember(null)}
+                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl text-slate-600 dark:text-slate-300"
+                aria-label="關閉緊急資訊"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            {/* 1. 緊急聯絡人 */}
+            <div className="rounded-2xl border border-rose-300 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 p-3.5 space-y-2.5">
+              <div className="flex items-center gap-1.5 text-xs font-extrabold text-rose-900 dark:text-rose-200">
+                <PhoneCall className="h-4 w-4 shrink-0" />
+                <span>緊急聯絡人</span>
+              </div>
+              {emergencyInfoMember.緊急聯絡人 || emergencyInfoMember.緊急連絡人手機 ? (
+                <div className="space-y-2">
+                  <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    {emergencyInfoMember.緊急聯絡人 || '未填寫姓名'}
+                    {emergencyInfoMember.緊急聯絡人關係
+                      ? `（${emergencyInfoMember.緊急聯絡人關係}）`
+                      : ''}
+                  </div>
+                  {emergencyInfoMember.緊急連絡人手機 && (
+                    <a
+                      href={`tel:${emergencyInfoMember.緊急連絡人手機.replace(/[^0-9+]/g, '')}`}
+                      className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-rose-700 px-4 py-2 text-sm font-extrabold text-white active:scale-95"
+                    >
+                      <Phone className="h-4 w-4 shrink-0" />
+                      撥打 {emergencyInfoMember.緊急連絡人手機}
+                    </a>
+                  )}
+                </div>
+              ) : (
+                <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  尚未填寫緊急聯絡人資料
+                </div>
+              )}
+            </div>
+
+            {/* 2. 緊急醫療資訊（血型、藥物過敏、慢性病史） */}
+            <div className="rounded-2xl border border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-950/50 p-3.5 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900 dark:text-white">
+                  <Droplets className="h-4 w-4 shrink-0 text-rose-700 dark:text-rose-400" />
+                  <span>緊急醫療資訊（血型／藥物過敏／慢性病史）</span>
+                </div>
+                {emergencyInfoMember.血型同意分享 &&
+                  (emergencyInfoMember.血型 ||
+                    emergencyInfoMember.藥物過敏 ||
+                    emergencyInfoMember.慢性病史) && (
+                    <button
+                      type="button"
+                      onClick={() => setRevealModalMedical((v) => !v)}
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-1 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 px-2.5 py-1 text-xs font-extrabold text-slate-800 dark:text-slate-100"
+                    >
+                      {revealModalMedical ? (
+                        <>
+                          <EyeOff className="h-3.5 w-3.5" />
+                          隱藏
+                        </>
+                      ) : (
+                        <>
+                          <Eye className="h-3.5 w-3.5" />
+                          顯示
+                        </>
+                      )}
+                    </button>
+                  )}
+              </div>
+
+              {emergencyInfoMember.血型同意分享 &&
+              (emergencyInfoMember.血型 ||
+                emergencyInfoMember.藥物過敏 ||
+                emergencyInfoMember.慢性病史) ? (
+                revealModalMedical ? (
+                  <dl className="space-y-1.5 text-sm">
+                    <div className="flex items-baseline justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-1">
+                      <dt className="text-xs font-bold text-slate-600 dark:text-slate-300">血型</dt>
+                      <dd className="font-extrabold text-slate-900 dark:text-white">
+                        {emergencyInfoMember.血型 ? `${emergencyInfoMember.血型} 型` : '未填寫'}
+                      </dd>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-1">
+                      <dt className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                        藥物過敏
+                      </dt>
+                      <dd className="font-extrabold text-slate-900 dark:text-white text-right">
+                        {emergencyInfoMember.藥物過敏 || '無／未填寫'}
+                      </dd>
+                    </div>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <dt className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                        慢性病史
+                      </dt>
+                      <dd className="font-extrabold text-slate-900 dark:text-white text-right">
+                        {emergencyInfoMember.慢性病史 || '無／未填寫'}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => setRevealModalMedical(true)}
+                    className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50/70 dark:bg-rose-950/30 text-xs font-extrabold text-rose-900 dark:text-rose-200"
+                  >
+                    <Eye className="h-4 w-4" />
+                    預設遮蔽，點此檢視血型、藥物過敏與慢性病史
+                  </button>
+                )
+              ) : (
+                <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  此隊員尚未授權分享醫療資訊或尚未填寫
+                </div>
+              )}
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  const target = emergencyInfoMember;
+                  setEmergencyInfoMember(null);
+                  openEditMember(target);
+                }}
+                className="btn-secondary flex-1"
+              >
+                <Edit3 className="h-4 w-4" />
+                編輯資料
+              </button>
+              <button
+                type="button"
+                onClick={() => setEmergencyInfoMember(null)}
+                className="btn-primary flex-1"
+              >
+                關閉
+              </button>
+            </div>
+          </div>
+        )}
       </ModalPortal>
     </div>
   );
