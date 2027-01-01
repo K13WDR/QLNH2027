@@ -621,8 +621,8 @@ export function GroupGearTab() {
                   key={item.公裝ID}
                   className={`rounded-2xl border-2 bg-white dark:bg-slate-900 p-3.5 space-y-3 shadow-sm ${p.cardBorder}`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-[160px] flex-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs font-bold text-slate-600 dark:text-slate-300">
                           {item.分類}
@@ -655,7 +655,7 @@ export function GroupGearTab() {
                         </p>
                       )}
                     </div>
-                    <div className="flex shrink-0 items-center gap-2.5">
+                    <div className="flex shrink-0 items-center gap-2.5 ml-auto">
                       <button
                         type="button"
                         onClick={() => openEditModal(item)}

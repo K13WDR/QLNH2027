@@ -575,8 +575,8 @@ export function MealsTab() {
                       : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5 min-w-[150px] flex-1">
                       <MemberBadge
                         memberId={m.人員ID}
                         members={members}
@@ -599,7 +599,7 @@ export function MealsTab() {
                     <button
                       type="button"
                       onClick={() => openEditOrder(m)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs font-extrabold text-slate-700 dark:text-slate-200 active:scale-95"
+                      className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-xl border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-2.5 py-1.5 text-xs font-extrabold text-slate-700 dark:text-slate-200 active:scale-95"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                       費用／詳填
@@ -788,8 +788,8 @@ export function MealsTab() {
                         : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="min-w-[160px] flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5">
                           <span className="rounded-lg bg-slate-900 dark:bg-slate-700 px-2 py-0.5 text-xs font-black text-white">
                             {item.天數} · {item.餐別}
@@ -813,7 +813,7 @@ export function MealsTab() {
                         </h4>
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-2.5">
+                      <div className="flex shrink-0 items-center gap-2.5 ml-auto">
                         <button
                           type="button"
                           onClick={() => openEditMeal(item)}

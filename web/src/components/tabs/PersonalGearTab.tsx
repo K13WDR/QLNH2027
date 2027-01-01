@@ -152,13 +152,13 @@ function GearRowEditor({
             : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900'
       }`}
     >
-      {/* 預設收合列：點擊左側展開填寫型號／克重／備註，右側提供「不帶」與「已打包」一鍵按鈕 */}
-      <div className="flex items-center justify-between gap-1.5 p-2.5">
+      {/* 預設收合列：點擊左側展開填寫型號／克重／備註，右側提供「不帶」與「已打包」一鍵按鈕（窄螢幕自動折行不擠壓品名） */}
+      <div className="flex flex-wrap items-center justify-between gap-2 p-2.5">
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
           aria-expanded={expanded}
-          className="flex min-h-[48px] min-w-0 flex-1 items-center justify-between gap-1.5 rounded-lg px-1.5 py-1 text-left active:bg-slate-100/80 dark:active:bg-slate-800/70"
+          className="flex min-h-[48px] min-w-[150px] flex-1 items-center justify-between gap-1.5 rounded-lg px-1.5 py-1 text-left active:bg-slate-100/80 dark:active:bg-slate-800/70"
         >
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -208,44 +208,47 @@ function GearRowEditor({
           )}
         </button>
 
-        {/* 一鍵切換「不帶」按鈕（≥ 48px 高度） */}
-        <button
-          type="button"
-          onClick={() => onSaveField(item.目錄ID, '不攜帶', !skipped)}
-          className={`flex min-h-[48px] shrink-0 items-center justify-center gap-1 rounded-xl border-2 px-2.5 py-2 text-xs font-extrabold transition-all active:scale-95 ${
-            skipped
-              ? 'border-slate-700 bg-slate-700 text-white dark:border-slate-300 dark:bg-slate-300 dark:text-slate-950'
-              : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
-          }`}
-          aria-pressed={skipped}
-          title={skipped ? '改回要攜帶' : '標記此項不攜帶'}
-        >
-          <Ban className="h-3.5 w-3.5 shrink-0" />
-          <span>不帶</span>
-        </button>
-
-        {/* 大觸控核取按鈕（≥ 48×48px，高對比 ≥ 4.5:1） */}
-        <button
-          type="button"
-          onClick={() => onSaveField(item.目錄ID, '已打包確認', !packed)}
-          className={`flex min-h-[48px] min-w-[78px] shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 px-2.5 py-2 text-xs font-extrabold transition-all active:scale-95 ${
-            packed
-              ? 'border-emerald-700 bg-emerald-700 text-white dark:border-emerald-400 dark:bg-emerald-400 dark:text-slate-950 shadow-sm'
-              : 'border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
-          }`}
-          aria-pressed={packed}
-        >
-          <span
-            className={`flex h-4 w-4 items-center justify-center rounded border ${
-              packed
-                ? 'border-white/80 bg-white/20 dark:border-slate-900/60'
-                : 'border-slate-500 dark:border-slate-400'
+        {/* 右側操作按鈕組（窄螢幕空間不足時整組換行靠右，絕不壓縮裝備名稱） */}
+        <div className="flex shrink-0 items-center gap-1.5 ml-auto">
+          {/* 一鍵切換「不帶」按鈕（≥ 48px 高度） */}
+          <button
+            type="button"
+            onClick={() => onSaveField(item.目錄ID, '不攜帶', !skipped)}
+            className={`flex min-h-[48px] shrink-0 items-center justify-center gap-1 rounded-xl border-2 px-2.5 py-2 text-xs font-extrabold transition-all active:scale-95 ${
+              skipped
+                ? 'border-slate-700 bg-slate-700 text-white dark:border-slate-300 dark:bg-slate-300 dark:text-slate-950'
+                : 'border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300'
             }`}
+            aria-pressed={skipped}
+            title={skipped ? '改回要攜帶' : '標記此項不攜帶'}
           >
-            {packed && <Check className="h-3 w-3 stroke-[3]" />}
-          </span>
-          <span>{packed ? '已打包' : '未打包'}</span>
-        </button>
+            <Ban className="h-3.5 w-3.5 shrink-0" />
+            <span>不帶</span>
+          </button>
+
+          {/* 大觸控核取按鈕（≥ 48×48px，高對比 ≥ 4.5:1） */}
+          <button
+            type="button"
+            onClick={() => onSaveField(item.目錄ID, '已打包確認', !packed)}
+            className={`flex min-h-[48px] min-w-[78px] shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 px-2.5 py-2 text-xs font-extrabold transition-all active:scale-95 ${
+              packed
+                ? 'border-emerald-700 bg-emerald-700 text-white dark:border-emerald-400 dark:bg-emerald-400 dark:text-slate-950 shadow-sm'
+                : 'border-slate-400 dark:border-slate-600 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-100'
+            }`}
+            aria-pressed={packed}
+          >
+            <span
+              className={`flex h-4 w-4 items-center justify-center rounded border ${
+                packed
+                  ? 'border-white/80 bg-white/20 dark:border-slate-900/60'
+                  : 'border-slate-500 dark:border-slate-400'
+              }`}
+            >
+              {packed && <Check className="h-3 w-3 stroke-[3]" />}
+            </span>
+            <span>{packed ? '已打包' : '未打包'}</span>
+          </button>
+        </div>
       </div>
 
       {/* 展開後才顯示規格建議、主／備用裝備、獨立克重與個人備註 */}

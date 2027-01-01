@@ -405,8 +405,8 @@ export function MessageBoardTab() {
     <div className="space-y-4">
       {/* 1. 手機通知設定卡片 */}
       <section className="editable-surface p-3.5 space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-[180px] flex-1">
             {notificationsEnabled ? (
               <BellRing className="h-5 w-5 shrink-0 text-emerald-600 dark:text-emerald-400" />
             ) : (
@@ -428,7 +428,7 @@ export function MessageBoardTab() {
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5 ml-auto">
             {notificationsEnabled ? (
               <>
                 <button
@@ -859,8 +859,8 @@ export function MessageBoardTab() {
                       : 'border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900'
                 }`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="flex flex-wrap items-center gap-1.5 min-w-[160px] flex-1">
                     {msg.置頂 && (
                       <span className="inline-flex items-center gap-0.5 rounded-full bg-amber-700 dark:bg-amber-400 px-2.5 py-0.5 text-xs font-extrabold text-white dark:text-slate-950">
                         <Pin className="h-3 w-3" />
@@ -898,7 +898,7 @@ export function MessageBoardTab() {
                     </span>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2.5">
+                  <div className="flex shrink-0 items-center gap-2.5 ml-auto">
                     <button
                       type="button"
                       onClick={() => togglePin(msg)}

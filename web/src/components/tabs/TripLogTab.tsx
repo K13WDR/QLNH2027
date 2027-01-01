@@ -229,15 +229,15 @@ export function TripLogTab() {
     <div className="space-y-4">
       {/* 0. 撤退時間檢查提醒（Turnaround Time 安全警示橫幅） */}
       <section className="rounded-2xl border-2 border-rose-300 dark:border-rose-700 bg-rose-50/85 dark:bg-rose-950/35 p-3.5 space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-sm font-extrabold text-rose-900 dark:text-rose-200">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5 text-sm font-extrabold text-rose-900 dark:text-rose-200 min-w-[160px] flex-1">
             <AlertOctagon className="h-4 w-4 shrink-0 text-rose-600 dark:text-rose-400" />
             <span>撤退時間與安全判準（離線置頂提醒）</span>
           </div>
           <button
             type="button"
             onClick={() => openNew('行程記錄', '撤退備案')}
-            className="rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-extrabold text-white active:scale-95"
+            className="ml-auto shrink-0 rounded-lg bg-rose-600 px-2.5 py-1 text-xs font-extrabold text-white active:scale-95"
           >
             + 設撤退點
           </button>
@@ -362,8 +362,8 @@ export function TripLogTab() {
                 key={item.記錄ID}
                 className={`rounded-2xl border-2 p-4 shadow-sm space-y-2.5 ${meta.cardBg} ${meta.cardBorder}`}
               >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-[160px] flex-1 space-y-1">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
                         className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-extrabold ${meta.badgeClass}`}
@@ -385,7 +385,7 @@ export function TripLogTab() {
                     </h3>
                   </div>
 
-                  <div className="flex shrink-0 items-center gap-2.5">
+                  <div className="flex shrink-0 items-center gap-2.5 ml-auto">
                     <button
                       type="button"
                       onClick={() => openEdit(item)}

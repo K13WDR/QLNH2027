@@ -536,8 +536,8 @@ export function TripTab() {
     <div className="space-y-5">
       {/* 1. 行程資訊卡片 */}
       <section className="editable-surface overflow-hidden">
-        <div className="flex items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 bg-slate-900 dark:bg-slate-800 px-4 py-3 text-white">
-          <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 bg-slate-900 dark:bg-slate-800 px-4 py-3 text-white">
+          <div className="min-w-[160px] flex-1">
             <div className="text-xs font-bold uppercase tracking-wider text-sky-300">
               行程總覽
             </div>
@@ -549,7 +549,7 @@ export function TripTab() {
             <button
               type="button"
               onClick={startEditTrip}
-              className="inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-xl bg-white/20 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/30 active:scale-95"
+              className="ml-auto inline-flex min-h-[48px] shrink-0 items-center gap-1.5 rounded-xl bg-white/20 px-3.5 py-2 text-xs font-bold text-white hover:bg-white/30 active:scale-95"
             >
               <Edit3 className="h-4 w-4" />
               編輯行程
@@ -1006,9 +1006,9 @@ export function TripTab() {
                 key={v.車輛ID}
                 className={`overflow-hidden rounded-2xl border-2 shadow-sm ${palette.cardBg} ${palette.cardBorder}`}
               >
-                {/* 莫蘭迪標題列（車名可換行兩行；集合出發整塊做為 Google 地圖按鈕置於靠右） */}
+                {/* 莫蘭迪標題列（省略「集合出發：」前綴並設最小標題寬度，避免手機版按鈕擠壓或覆蓋車名） */}
                 <div className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 ${palette.headerBg}`}>
-                  <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                  <div className="flex items-start gap-2.5 min-w-[100px] flex-1">
                     <span
                       className="mt-1 h-4 w-4 rounded-full shrink-0 ring-2 ring-white/80 dark:ring-slate-900"
                       style={{ backgroundColor: palette.swatchHex }}
@@ -1025,24 +1025,24 @@ export function TripTab() {
                   <div className="flex flex-wrap items-center gap-2 ml-auto shrink-0">
                     {(() => {
                       const mapUrl = buildGoogleMapsUrl(v.集合地圖連結, v.集合出發地點);
-                      const labelText = `集合出發：${v.集合出發地點 || '未填寫'}`;
+                      const placeText = (v.集合出發地點 || '').trim() || '未填地點';
                       return mapUrl ? (
                         <a
                           href={mapUrl}
                           target="_blank"
                           rel="noopener noreferrer"
-                          title="點擊開啟 Google 地圖"
-                          aria-label={`在 Google 地圖開啟${v.車輛名稱}${labelText}`}
-                          className="inline-flex min-h-[48px] max-w-[200px] sm:max-w-[260px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 px-3 text-xs font-extrabold text-slate-800 dark:text-slate-100 hover:bg-white dark:hover:bg-slate-800 active:scale-95 transition-all"
+                          title={`集合出發：${placeText}（點擊開啟 Google 地圖）`}
+                          aria-label={`在 Google 地圖開啟${v.車輛名稱}集合地點：${placeText}`}
+                          className="inline-flex min-h-[48px] max-w-[120px] sm:max-w-[200px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 px-2.5 text-xs font-extrabold text-slate-800 dark:text-slate-100 hover:bg-white dark:hover:bg-slate-800 active:scale-95 transition-all"
                         >
                           <MapPin className="h-4 w-4 shrink-0 text-emerald-700 dark:text-emerald-400" />
-                          <span className="truncate">{labelText}</span>
+                          <span className="truncate">{placeText}</span>
                           <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-500 dark:text-slate-400" />
                         </a>
                       ) : (
-                        <span className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 px-3 text-xs font-bold text-slate-500 dark:text-slate-400">
+                        <span className="inline-flex min-h-[48px] items-center gap-1.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/90 px-2.5 text-xs font-bold text-slate-500 dark:text-slate-400">
                           <MapPin className="h-4 w-4 shrink-0 opacity-70" />
-                          <span>{labelText}</span>
+                          <span>{placeText}</span>
                         </span>
                       );
                     })()}
