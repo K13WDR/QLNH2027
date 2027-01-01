@@ -2,9 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Copy,
   Eye,
   EyeOff,
+  HeartPulse,
   Loader2,
   MessageSquareWarning,
   Navigation,
@@ -57,8 +60,22 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
   const [extraNote, setExtraNote] = useState('');
   const [smsRecipient, setSmsRecipient] = useState('');
   const [showBloodTypes, setShowBloodTypes] = useState(false);
+  const [showMedicalIdGuide, setShowMedicalIdGuide] = useState(false);
 
-  // 開啟時自動嘗試離線 GPS 衛星定位並帶入留守人電話
+  const meMember = useMemo(
+    () => members.find((m) => m.人員ID === myMemberId),
+    [members, myMemberId],
+  );
+  const myEmergencyPhone = useMemo(
+    () => (meMember?.緊急連絡人手機 || '').replace(/[^0-9+]/g, ''),
+    [meMember?.緊急連絡人手機],
+  );
+  const teamStayBehindPhone = useMemo(
+    () => extractFirstPhone(trip?.緊急聯絡人),
+    [trip?.緊急聯絡人],
+  );
+
+  // 開啟時自動嘗試離線 GPS 衛星定位（若先前尚未同意權限會再次向系統索取）
   const refreshGps = useCallback(() => {
     if (!('geolocation' in navigator)) {
       setGpsError('此瀏覽器或裝置不支援 GPS 定位');
@@ -86,7 +103,9 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
       (err) => {
         setLocating(false);
         if (err.code === err.PERMISSION_DENIED) {
-          setGpsError('未授權定位權限，請至手機設定允許此網站存取位置（無網路也能抓衛星 GPS）');
+          setGpsError(
+            '定位權限目前被拒絕。iPhone 請至「設定 → 隱私權與安全性 → 定位服務 → Safari 網站」改為使用時允許；Android 請至瀏覽器「網站設定 → 位置」允許後再點「重新定位」（無網路也能抓衛星 GPS）。',
+          );
         } else if (err.code === err.TIMEOUT) {
           setGpsError('GPS 衛星訊號較弱逾時，請移至空曠處再按「重新定位」');
         } else {
@@ -100,10 +119,11 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
   useEffect(() => {
     if (isOpen) {
       refreshGps();
-      setSmsRecipient(extractFirstPhone(trip?.緊急聯絡人) || '119');
+      // 優先預設填入「自己設定的緊急聯絡人電話」，其次隊伍留守人，最後 119
+      setSmsRecipient(myEmergencyPhone || teamStayBehindPhone || '119');
       setShowBloodTypes(false);
     }
-  }, [isOpen, refreshGps, trip?.緊急聯絡人]);
+  }, [isOpen, refreshGps, myEmergencyPhone, teamStayBehindPhone]);
 
   const smsDraftBody = useMemo(() => {
     const coordLine = gps
@@ -325,16 +345,55 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-200">
-                收件號碼（預設留守人或 119）
+                收件號碼（預設您的緊急聯絡人）
               </label>
               <input
                 type="tel"
                 inputMode="tel"
                 value={smsRecipient}
                 onChange={(e) => setSmsRecipient(e.target.value)}
-                placeholder="119 或留守人手機"
+                placeholder="緊急聯絡人手機或 119"
                 className="input-field text-sm font-mono"
               />
+              <div className="mt-1.5 flex flex-wrap gap-1">
+                {myEmergencyPhone && (
+                  <button
+                    type="button"
+                    onClick={() => setSmsRecipient(myEmergencyPhone)}
+                    className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                      smsRecipient === myEmergencyPhone
+                        ? 'bg-rose-700 text-white'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    我的緊急聯絡人{meMember?.緊急聯絡人 ? `(${meMember.緊急聯絡人})` : ''}
+                  </button>
+                )}
+                {teamStayBehindPhone && (
+                  <button
+                    type="button"
+                    onClick={() => setSmsRecipient(teamStayBehindPhone)}
+                    className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                      smsRecipient === teamStayBehindPhone
+                        ? 'bg-rose-700 text-white'
+                        : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    隊伍留守人
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSmsRecipient('119')}
+                  className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                    smsRecipient === '119'
+                      ? 'bg-rose-700 text-white'
+                      : 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-200'
+                  }`}
+                >
+                  119
+                </button>
+              </div>
             </div>
 
             <div>
@@ -481,6 +540,76 @@ export function EmergencyDrawer({ isOpen, onClose }: EmergencyDrawerProps) {
             </div>
           </section>
         )}
+
+        {/* 6. 手機鎖定畫面「醫療卡／緊急醫療資訊」設定教學（iPhone & Android） */}
+        <section className="rounded-2xl border border-rose-300 dark:border-rose-800 bg-rose-50/50 dark:bg-rose-950/20 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setShowMedicalIdGuide((v) => !v)}
+            className="flex min-h-[48px] w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left"
+          >
+            <div className="flex items-center gap-2 min-w-0">
+              <HeartPulse className="h-5 w-5 shrink-0 text-rose-700 dark:text-rose-400" />
+              <div className="min-w-0">
+                <div className="text-xs font-extrabold text-rose-950 dark:text-rose-200">
+                  手機免解鎖「醫療卡」設定教學（iPhone / Android）
+                </div>
+                <div className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  強烈建議出發前設定！意識不清時救護人員免解鎖就能看到血型、過敏與緊急聯絡人
+                </div>
+              </div>
+            </div>
+            {showMedicalIdGuide ? (
+              <ChevronUp className="h-5 w-5 shrink-0 text-slate-600 dark:text-slate-300" />
+            ) : (
+              <ChevronDown className="h-5 w-5 shrink-0 text-slate-600 dark:text-slate-300" />
+            )}
+          </button>
+
+          {showMedicalIdGuide && (
+            <div className="border-t border-rose-200 dark:border-rose-800/70 bg-white/90 dark:bg-slate-900/80 p-3.5 space-y-3 text-xs leading-relaxed text-slate-700 dark:text-slate-200">
+              <div className="space-y-1">
+                <div className="font-extrabold text-slate-900 dark:text-white">
+                  📱 iPhone「醫療卡（Medical ID）」設定步驟
+                </div>
+                <ol className="list-decimal pl-4 space-y-1 font-medium">
+                  <li>
+                    開啟 iPhone 內建的 <strong>「健康」App</strong>，點右上角大頭貼 → 選擇 <strong>「醫療卡」</strong> → 點 <strong>「編輯」</strong>。
+                  </li>
+                  <li>
+                    填入 <strong>血型、過敏與反應、醫療狀況（慢性病史）、用藥</strong>，並在下方新增 <strong>緊急聯絡人</strong>。
+                  </li>
+                  <li>
+                    務必開啟 <strong>「在鎖定畫面中顯示」</strong>（及「在緊急通話時分享」）→ 按右上角「完成」。
+                  </li>
+                  <li className="text-rose-800 dark:text-rose-300 font-bold">
+                    鎖屏檢視方式：喚醒螢幕進入密碼畫面 → 點左下角「緊急服務」→ 點左下角「醫療卡」即可免解鎖查看。
+                  </li>
+                </ol>
+              </div>
+
+              <div className="space-y-1 border-t border-slate-200 dark:border-slate-800 pt-2.5">
+                <div className="font-extrabold text-slate-900 dark:text-white">
+                  🤖 Android「緊急醫療資訊（個人安全）」設定步驟
+                </div>
+                <ol className="list-decimal pl-4 space-y-1 font-medium">
+                  <li>
+                    開啟手機 <strong>「設定」→「安全與緊急狀況」</strong>（Samsung 請選「安全與緊急情況」；Pixel／原生安卓亦可開啟內建 <strong>「個人安全」App</strong>）。
+                  </li>
+                  <li>
+                    點進 <strong>「醫療資訊」</strong> 填寫血型、藥物過敏、慢性病史與用藥，再到 <strong>「緊急聯絡人」</strong> 加入家人電話。
+                  </li>
+                  <li>
+                    確認開啟 <strong>「在鎖定螢幕上顯示資訊」</strong>（讓急救人員免解鎖可看）。
+                  </li>
+                  <li className="text-rose-800 dark:text-rose-300 font-bold">
+                    鎖屏檢視方式：鎖定畫面點「緊急通話」→ 點上方「緊急資訊」（依機型連按兩下）即可免解鎖查看。
+                  </li>
+                </ol>
+              </div>
+            </div>
+          )}
+        </section>
       </div>
     </ModalPortal>
   );

@@ -26,6 +26,7 @@ import {
   saveSettledTransfers,
   saveTheme,
   saveTripProfiles,
+  type ThemePreference,
   type TripProfile,
 } from '../config';
 import { createMockData } from '../constants/mockData';
@@ -99,7 +100,8 @@ interface AppContextValue {
   syncError: string | null;
   lastSyncedAt: string | null;
   myMemberId: string;
-  theme: 'light' | 'dark';
+  theme: ThemePreference;
+  resolvedTheme: 'light' | 'dark';
   snowMode: boolean;
   wakeLockActive: boolean;
   wakeLockUnsupported: boolean;
@@ -214,7 +216,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [syncState, setSyncState] = useState<SyncState>('idle');
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => getSavedTheme());
+  const [theme, setTheme] = useState<ThemePreference>(() => getSavedTheme());
+  const [systemDark, setSystemDark] = useState<boolean>(() =>
+    typeof window !== 'undefined' && window.matchMedia
+      ? window.matchMedia('(prefers-color-scheme: dark)').matches
+      : false,
+  );
+  const resolvedTheme: 'light' | 'dark' =
+    theme === 'system' ? (systemDark ? 'dark' : 'light') : theme;
   const [snowMode, setSnowMode] = useState<boolean>(false);
   const [wakeLockActive, setWakeLockActive] = useState<boolean>(false);
   const [wakeLockUnsupported, setWakeLockUnsupported] = useState<boolean>(false);
@@ -286,11 +295,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     updateAppBadge(unreadBoardCount);
   }, [unreadBoardCount]);
 
-  // 套用亮／暗模式到 html 根節點，並同步 iOS / Android 狀態列 theme-color
+  // 監聽系統自動夜間模式切換（iOS 日落日出自動深色／Android 系統排程深色）
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    const onChange = (e: MediaQueryListEvent) => setSystemDark(e.matches);
+    setSystemDark(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => {
+      mq.removeEventListener?.('change', onChange);
+    };
+  }, []);
+
+  // 套用亮／暗／跟隨系統模式到 html 根節點，並同步 iOS / Android 狀態列 theme-color
   useEffect(() => {
     const root = document.documentElement;
     const metaTheme = document.querySelector('meta[name="theme-color"]');
-    if (theme === 'dark') {
+    if (resolvedTheme === 'dark') {
       root.classList.add('dark');
       if (metaTheme) metaTheme.setAttribute('content', '#020617');
     } else {
@@ -298,10 +319,53 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       if (metaTheme) metaTheme.setAttribute('content', '#ffffff');
     }
     saveTheme(theme);
-  }, [theme]);
+  }, [theme, resolvedTheme]);
 
   const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    setTheme((prev) => {
+      const next: ThemePreference =
+        prev === 'system' ? 'dark' : prev === 'dark' ? 'light' : 'system';
+      const label =
+        next === 'system'
+          ? '跟隨系統自動日夜模式'
+          : next === 'dark'
+            ? '深色模式'
+            : '淺色模式';
+      showToast(`已切換為：${label}`);
+      return next;
+    });
+  }, [showToast]);
+
+  // 首次安裝為 PWA（或首度以主畫面獨立 App 啟動）時即主動索取定位權限；未同意時日後開緊急頁會再次索取
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('geolocation' in navigator)) return;
+    const GEO_PROMPT_KEY = 'wm_pwa_geo_prompted';
+
+    const requestGeoOnceForPwa = () => {
+      try {
+        if (localStorage.getItem(GEO_PROMPT_KEY) === '1') return;
+        localStorage.setItem(GEO_PROMPT_KEY, '1');
+      } catch {
+        // ignore
+      }
+      navigator.geolocation.getCurrentPosition(
+        () => {},
+        () => {},
+        { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 },
+      );
+    };
+
+    const isStandalone =
+      Boolean(window.matchMedia?.('(display-mode: standalone)').matches) ||
+      Boolean((navigator as Navigator & { standalone?: boolean }).standalone);
+
+    if (isStandalone) {
+      requestGeoOnceForPwa();
+    }
+
+    const onInstalled = () => requestGeoOnceForPwa();
+    window.addEventListener('appinstalled', onInstalled);
+    return () => window.removeEventListener('appinstalled', onInstalled);
   }, []);
 
   // 雪地操作模式（大按鈕、高對比、Screen Wake Lock 防休眠；不支援 Wake Lock 時主動提醒）
@@ -1180,6 +1244,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         lastSyncedAt,
         myMemberId,
         theme,
+        resolvedTheme,
         snowMode,
         wakeLockActive,
         wakeLockUnsupported,

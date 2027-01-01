@@ -11,6 +11,7 @@ import {
   ShieldAlert,
   Snowflake,
   Sun,
+  SunMoon,
   UserCircle2,
   Wifi,
   WifiOff,
@@ -139,9 +140,22 @@ export function TopStatusBar({
               type="button"
               onClick={toggleTheme}
               className="flex h-12 w-12 items-center justify-center rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-amber-300 active:scale-95"
-              aria-label="切換深色／高對比模式"
+              title={
+                theme === 'system'
+                  ? '目前：跟隨系統自動日夜（點擊切換深色）'
+                  : theme === 'dark'
+                    ? '目前：深色模式（點擊切換淺色）'
+                    : '目前：淺色模式（點擊改回跟隨系統）'
+              }
+              aria-label="切換外觀主題（跟隨系統／深色／淺色）"
             >
-              {theme === 'dark' ? <Sun className="h-5 w-5" /> : <Moon className="h-5 w-5" />}
+              {theme === 'system' ? (
+                <SunMoon className="h-5 w-5" />
+              ) : theme === 'dark' ? (
+                <Moon className="h-5 w-5" />
+              ) : (
+                <Sun className="h-5 w-5" />
+              )}
             </button>
 
             <button

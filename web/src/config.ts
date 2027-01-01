@@ -93,15 +93,19 @@ export function saveMyMemberId(id: string, remember = true): void {
   }
 }
 
-export function getSavedTheme(): 'light' | 'dark' {
+export type ThemePreference = 'system' | 'light' | 'dark';
+
+export function getSavedTheme(): ThemePreference {
   try {
-    return localStorage.getItem(STORAGE_THEME_KEY) === 'dark' ? 'dark' : 'light';
+    const val = localStorage.getItem(STORAGE_THEME_KEY);
+    if (val === 'dark' || val === 'light' || val === 'system') return val;
+    return 'system';
   } catch {
-    return 'light';
+    return 'system';
   }
 }
 
-export function saveTheme(theme: 'light' | 'dark'): void {
+export function saveTheme(theme: ThemePreference): void {
   try {
     localStorage.setItem(STORAGE_THEME_KEY, theme);
   } catch {

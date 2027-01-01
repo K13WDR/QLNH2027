@@ -411,29 +411,29 @@ export function TripLogTab() {
                   </p>
                 )}
 
-                {/* 連結操作按鈕（與複製按鈕維持相同 48px 高度） */}
+                {/* 連結操作按鈕（統一採用 border-2 輕底色風格，避免深底色造成視覺大小不一） */}
                 {safeUrl && (
                   <div className="flex flex-wrap items-stretch gap-2 pt-1">
                     <a
                       href={safeUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className={`inline-flex min-h-[48px] flex-1 min-w-[160px] items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-extrabold shadow-sm transition-all active:scale-[0.98] ${
+                      className={`inline-flex min-h-[44px] flex-1 min-w-[160px] items-center justify-center gap-1.5 rounded-xl border-2 px-3.5 py-2 text-xs font-extrabold transition-all active:scale-[0.98] ${
                         typeKey === '離線地圖'
-                          ? 'bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950'
+                          ? 'border-teal-400 dark:border-teal-600 bg-teal-50 dark:bg-teal-950/50 text-teal-900 dark:text-teal-200 hover:bg-teal-100 dark:hover:bg-teal-900/60'
                           : typeKey === '參考文章'
-                            ? 'bg-indigo-700 text-white dark:bg-indigo-400 dark:text-slate-950'
-                            : 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950'
+                            ? 'border-indigo-400 dark:border-indigo-600 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-900 dark:text-indigo-200 hover:bg-indigo-100 dark:hover:bg-indigo-900/60'
+                            : 'border-sky-400 dark:border-sky-600 bg-sky-50 dark:bg-sky-950/50 text-sky-900 dark:text-sky-200 hover:bg-sky-100 dark:hover:bg-sky-900/60'
                       }`}
                     >
                       {typeKey === '離線地圖' ? (
                         <>
-                          <Download className="h-4 w-4" />
+                          <Download className="h-4 w-4 shrink-0" />
                           前往下載地圖／GPX
                         </>
                       ) : (
                         <>
-                          <ExternalLink className="h-4 w-4" />
+                          <ExternalLink className="h-4 w-4 shrink-0" />
                           {typeKey === '參考文章' ? '開啟參考文章' : '開啟相關連結'}
                         </>
                       )}
@@ -442,10 +442,10 @@ export function TripLogTab() {
                     <button
                       type="button"
                       onClick={() => void copyLink(safeUrl)}
-                      className="btn-secondary py-2.5 px-3 text-xs"
+                      className="inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-xl border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 px-3.5 py-2 text-xs font-extrabold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 active:scale-[0.98] transition-all"
                       title="複製連結網址"
                     >
-                      <Copy className="h-3.5 w-3.5" />
+                      <Copy className="h-3.5 w-3.5 shrink-0" />
                       複製
                     </button>
                   </div>

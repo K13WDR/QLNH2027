@@ -152,7 +152,7 @@ export function PreTripCheckModal({
                 出發前安全檢核清單
               </h2>
               <p className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                起登前最後確認：必備裝備・公裝分配・離線快取
+                起登前最後確認：必備裝備・公裝分配・離線地圖・離線快取
               </p>
             </div>
           </div>
@@ -285,7 +285,38 @@ export function PreTripCheckModal({
           )}
         </section>
 
-        {/* 3. 待同步佇列與離線資料就緒狀態 */}
+        {/* 3. 離線地圖軌跡確認（優先級高於離線快取與雲端同步檢查） */}
+        <section className="rounded-2xl border-2 border-teal-300 dark:border-teal-700 bg-teal-50/50 dark:bg-teal-950/25 p-3.5 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <MapIcon className="h-5 w-5 text-teal-700 dark:text-teal-400 shrink-0" />
+              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
+                離線地圖軌跡確認
+              </h3>
+            </div>
+            <button
+              type="button"
+              onClick={() => jumpTo('logs')}
+              className="min-h-[44px] rounded-xl bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-700 px-3 py-1.5 text-xs font-extrabold text-teal-800 dark:text-teal-300"
+            >
+              地圖下載連結
+            </button>
+          </div>
+
+          <label className="flex min-h-[48px] cursor-pointer items-start gap-2.5 rounded-xl bg-white/90 dark:bg-slate-900/80 p-3 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+            <input
+              type="checkbox"
+              checked={gpxDownloaded}
+              onChange={(e) => toggleGpxDownloaded(e.target.checked)}
+              className="mt-0.5 h-5 w-5 shrink-0 accent-teal-700"
+            />
+            <span>
+              我已將本趟 GPX 軌跡下載到手機的離線地圖 App（如魯地圖、Hikingbook、Gaia GPS），入山無訊號也能導航
+            </span>
+          </label>
+        </section>
+
+        {/* 4. 待同步佇列與離線資料就緒狀態 */}
         <section className="rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 p-3.5 space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -381,37 +412,6 @@ export function PreTripCheckModal({
               </li>
             )}
           </ul>
-        </section>
-
-        {/* 4. 離線地圖軌跡下載自我確認（本機記憶） */}
-        <section className="rounded-2xl border-2 border-teal-300 dark:border-teal-700 bg-teal-50/50 dark:bg-teal-950/25 p-3.5 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <MapIcon className="h-5 w-5 text-teal-700 dark:text-teal-400 shrink-0" />
-              <h3 className="text-sm font-extrabold text-slate-900 dark:text-white">
-                離線地圖軌跡確認
-              </h3>
-            </div>
-            <button
-              type="button"
-              onClick={() => jumpTo('logs')}
-              className="min-h-[44px] rounded-xl bg-white dark:bg-slate-900 border border-teal-300 dark:border-teal-700 px-3 py-1.5 text-xs font-extrabold text-teal-800 dark:text-teal-300"
-            >
-              地圖下載連結
-            </button>
-          </div>
-
-          <label className="flex min-h-[48px] cursor-pointer items-start gap-2.5 rounded-xl bg-white/90 dark:bg-slate-900/80 p-3 text-xs font-extrabold text-slate-800 dark:text-slate-100">
-            <input
-              type="checkbox"
-              checked={gpxDownloaded}
-              onChange={(e) => toggleGpxDownloaded(e.target.checked)}
-              className="mt-0.5 h-5 w-5 shrink-0 accent-teal-700"
-            />
-            <span>
-              我已將本趟 GPX 軌跡下載到手機的離線地圖 App（如魯地圖、Hikingbook、Gaia GPS），入山無訊號也能導航
-            </span>
-          </label>
         </section>
       </div>
     </ModalPortal>
