@@ -30,6 +30,10 @@ export function useKeyboardOpen(): boolean {
     const handleFocusIn = (e: FocusEvent) => {
       updateViewport();
       const target = e.target;
+      // 彈窗內部的輸入框已由 ModalPortal 專屬處理，避免雙重 scrollIntoView 造成 iOS 偏移
+      if (target instanceof HTMLElement && target.closest('[role="dialog"]')) {
+        return;
+      }
       if (
         target instanceof HTMLElement &&
         (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT')

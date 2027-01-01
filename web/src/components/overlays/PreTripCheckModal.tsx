@@ -217,7 +217,7 @@ export function PreTripCheckModal({
                   key={item.目錄ID}
                   className="rounded-lg border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/40 px-2 py-1 text-xs font-bold text-rose-900 dark:text-rose-200"
                 >
-                  {item.目錄ID} {item.裝備項目.split('（')[0]}
+                  {item.裝備項目.split('（')[0]}
                 </span>
               ))}
             </div>

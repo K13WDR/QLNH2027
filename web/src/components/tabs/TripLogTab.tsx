@@ -411,14 +411,14 @@ export function TripLogTab() {
                   </p>
                 )}
 
-                {/* 連結操作按鈕（離線地圖下載 / 參考文章開啟 / 複製網址） */}
+                {/* 連結操作按鈕（與複製按鈕維持相同 48px 高度） */}
                 {safeUrl && (
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <div className="flex flex-wrap items-stretch gap-2 pt-1">
                     <a
                       href={safeUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className={`inline-flex flex-1 min-w-[160px] items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-extrabold shadow-sm transition-all active:scale-[0.98] ${
+                      className={`inline-flex min-h-[48px] flex-1 min-w-[160px] items-center justify-center gap-1.5 rounded-xl px-3.5 py-2.5 text-xs font-extrabold shadow-sm transition-all active:scale-[0.98] ${
                         typeKey === '離線地圖'
                           ? 'bg-teal-700 text-white dark:bg-teal-500 dark:text-slate-950'
                           : typeKey === '參考文章'

@@ -103,9 +103,11 @@ export function IdentityPickerModal() {
                       <span className="text-base font-extrabold text-slate-900 dark:text-white break-words">
                         {m.姓名}
                       </span>
-                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                        {m.人員ID}
-                      </span>
+                      {m.綽號 && (
+                        <span className="rounded-full bg-indigo-100 dark:bg-indigo-900/60 px-2 py-0.5 text-xs font-extrabold text-indigo-800 dark:text-indigo-200">
+                          {m.綽號}
+                        </span>
+                      )}
                     </div>
                     <div className="text-xs font-semibold text-slate-700 dark:text-slate-300 line-clamp-2">
                       {[car ? car.車輛名稱 : '未分車', m.角色備註].filter(Boolean).join(' · ')}

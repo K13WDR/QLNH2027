@@ -441,7 +441,7 @@ export function MessageBoardTab() {
                 <button
                   type="button"
                   onClick={disableNotifications}
-                  className="rounded-xl border border-slate-300 dark:border-slate-600 p-2 text-slate-500 hover:text-rose-600"
+                  className="inline-flex h-12 w-12 items-center justify-center rounded-xl border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-rose-600 active:scale-95"
                   title="關閉通知"
                   aria-label="關閉通知"
                 >

@@ -1,4 +1,4 @@
-import type { AllSheetsData, Member, Vehicle } from '../types/schema';
+import { CHARTER_DRIVER_ID, type AllSheetsData, type Member, type Vehicle } from '../types/schema';
 import type { SettlementResult } from './settlement';
 
 /**
@@ -25,7 +25,10 @@ export function buildStayBehindReportText(data: AllSheetsData): string {
     lines.push('');
     lines.push(`🚗 【車輛編組（共 ${vehicles.length} 車）】`);
     for (const v of vehicles) {
-      const driver = members.find((m) => m.人員ID === v.主駕駛ID)?.姓名 || '未指定';
+      const driver =
+        v.主駕駛ID === CHARTER_DRIVER_ID
+          ? '包車司機'
+          : members.find((m) => m.人員ID === v.主駕駛ID)?.姓名 || '未指定';
       const riders = members
         .filter((m) => m.搭乘車輛ID === v.車輛ID)
         .map((m) => m.姓名)

@@ -353,9 +353,6 @@ export function GroupGearTab() {
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0 space-y-1">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                                  {item.公裝ID}
-                                </span>
                                 <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs font-bold text-slate-600 dark:text-slate-300">
                                   {item.分類}
                                 </span>
@@ -627,7 +624,6 @@ export function GroupGearTab() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{item.公裝ID}</span>
                         <span className="rounded bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 text-xs font-bold text-slate-600 dark:text-slate-300">
                           {item.分類}
                         </span>

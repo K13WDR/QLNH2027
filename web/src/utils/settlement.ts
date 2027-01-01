@@ -1,4 +1,11 @@
-import type { Expense, Member, MemberOrderItem, RepaymentRecord, Vehicle } from '../types/schema';
+import {
+  CHARTER_DRIVER_ID,
+  type Expense,
+  type Member,
+  type MemberOrderItem,
+  type RepaymentRecord,
+  type Vehicle,
+} from '../types/schema';
 
 export interface AutoCarExpense {
   id: string;
@@ -154,17 +161,21 @@ export function calculateSettlement(
   let totalExpenseAmount = 0;
   let totalOrderAmount = 0;
 
-  // 1. 自動整合每台車的油錢過路停車總計
+  // 1. 自動整合每台車的油錢過路停車總計（支援「包車司機」並由指定隊員代付）
   for (const v of vehicles) {
     const fare = Math.round(Number(v.油錢過路停車總計) || 0);
     if (fare <= 0) continue;
 
     const passengers = members.filter((m) => m.搭乘車輛ID === v.車輛ID);
-    const hasValidDriver = Boolean(v.主駕駛ID && memberMap.has(v.主駕駛ID));
+    const isCharter = v.主駕駛ID === CHARTER_DRIVER_ID;
+    const payerId = isCharter ? (v.車資代付者ID || '') : (v.主駕駛ID || '');
+    const hasValidPayer = Boolean(payerId && memberMap.has(payerId));
 
-    if (!hasValidDriver) {
+    if (!hasValidPayer) {
       warnings.push(
-        `車輛「${v.車輛名稱}」有車資 $${fare.toLocaleString()}，但尚未指定有效主駕駛，暫未計入分帳。`,
+        isCharter
+          ? `車輛「${v.車輛名稱}」為包車且有車資 $${fare.toLocaleString()}，尚未指定代付隊員，暫未計入分帳。`
+          : `車輛「${v.車輛名稱}」有車資 $${fare.toLocaleString()}，但尚未指定有效主駕駛，暫未計入分帳。`,
       );
       continue;
     }
@@ -178,7 +189,7 @@ export function calculateSettlement(
     const participantIds = passengers.map((p) => p.人員ID);
     const share = fare / participantIds.length;
 
-    paidMap.set(v.主駕駛ID, (paidMap.get(v.主駕駛ID) || 0) + fare);
+    paidMap.set(payerId, (paidMap.get(payerId) || 0) + fare);
     for (const pid of participantIds) {
       exactOwedMap.set(pid, (exactOwedMap.get(pid) || 0) + share);
     }
@@ -189,7 +200,7 @@ export function calculateSettlement(
       vehicleId: v.車輛ID,
       vehicleName: v.車輛名稱,
       colorTag: v.色系標籤,
-      payerId: v.主駕駛ID,
+      payerId,
       amount: fare,
       participantIds,
       perPerson: Math.round(share),

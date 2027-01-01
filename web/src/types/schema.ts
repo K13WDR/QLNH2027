@@ -45,6 +45,8 @@ export interface TripInfo {
   個資已清除?: boolean;
 }
 
+export const CHARTER_DRIVER_ID = '__CHARTER__';
+
 export interface Vehicle {
   車輛ID: string;
   車輛名稱: string;
@@ -56,6 +58,7 @@ export interface Vehicle {
   油錢過路停車總計: number;
   備註: string;
   集合地圖連結?: string; // 選填：Google Maps 網址
+  車資代付者ID?: string; // 當主駕駛為「包車司機」時，指定由哪位隊員代付包車費
 }
 
 export type BloodType = '' | 'A' | 'B' | 'O' | 'AB' | '未知';
@@ -118,6 +121,9 @@ export interface PersonalGearEntry {
   主裝備重量g?: number;
   備用裝備重量g?: number;
   不攜帶?: boolean;
+  /** 隊員自主新增之個人裝備（不屬於唯讀 60 項官方建議清單） */
+  自訂裝備名稱?: string;
+  自訂分類?: string;
 }
 
 export interface Expense {

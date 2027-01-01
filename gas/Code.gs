@@ -37,7 +37,7 @@ const SHEET_SCHEMAS = {
   '車輛': {
     primaryKey: '車輛ID',
     readonly: false,
-    headers: ['車輛ID', '車輛名稱', '色系標籤', '集合出發地點', '主駕駛ID', '副駕駛ID', '座位上限', '油錢過路停車總計', '備註', '集合地圖連結'],
+    headers: ['車輛ID', '車輛名稱', '色系標籤', '集合出發地點', '主駕駛ID', '副駕駛ID', '座位上限', '油錢過路停車總計', '備註', '集合地圖連結', '車資代付者ID'],
     numberFields: ['座位上限', '油錢過路停車總計'],
     booleanFields: [],
     dateFields: [],
@@ -78,7 +78,7 @@ const SHEET_SCHEMAS = {
   '個人裝備填寫': {
     primaryKey: '紀錄ID',
     readonly: false,
-    headers: ['紀錄ID', '人員ID', '目錄ID', '主裝備', '備用裝備', '已打包確認', '備註', '主裝備重量g', '備用裝備重量g', '不攜帶'],
+    headers: ['紀錄ID', '人員ID', '目錄ID', '主裝備', '備用裝備', '已打包確認', '備註', '主裝備重量g', '備用裝備重量g', '不攜帶', '自訂裝備名稱', '自訂分類'],
     numberFields: ['主裝備重量g', '備用裝備重量g'],
     booleanFields: ['已打包確認', '不攜帶'],
     dateFields: [],

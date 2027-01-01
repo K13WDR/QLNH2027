@@ -72,13 +72,13 @@
   }
 
   .modal-backdrop {
-    @apply fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 p-0 sm:p-4 backdrop-blur-sm;
+    @apply fixed left-0 right-0 top-0 bottom-0 z-50 flex items-end sm:items-center justify-center bg-slate-950/75 p-0 sm:p-4 backdrop-blur-sm;
     margin: 0 !important;
     padding-top: max(env(safe-area-inset-top), 12px);
   }
 
   .lightbox-backdrop {
-    @apply fixed inset-0 z-50 flex flex-col items-center justify-center bg-black/90 p-4 backdrop-blur-sm;
+    @apply fixed left-0 right-0 top-0 bottom-0 z-50 flex flex-col items-center justify-center bg-black/90 p-4 backdrop-blur-sm;
     margin: 0 !important;
     padding-top: calc(1rem + env(safe-area-inset-top));
     padding-bottom: calc(1rem + env(safe-area-inset-bottom));
@@ -86,7 +86,9 @@
 
   .modal-sheet {
     @apply w-full rounded-t-3xl sm:rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-5 pt-5 shadow-2xl overflow-y-auto;
-    max-height: calc(var(--vvh, 100dvh) - max(env(safe-area-inset-top), 12px) - 8px);
+    max-height: 100%;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
   }
 }

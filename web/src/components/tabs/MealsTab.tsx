@@ -467,18 +467,18 @@ export function MealsTab() {
               <div className="text-sm font-extrabold text-slate-900 dark:text-white">
                 山莊訂餐＆租睡袋統計（計入分帳）
               </div>
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-stretch gap-1.5">
                 <button
                   type="button"
                   onClick={openBatchPriceModal}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl border-2 border-sky-600 dark:border-sky-400 bg-sky-50 dark:bg-sky-950/60 px-2.5 py-1.5 text-xs font-extrabold text-sky-900 dark:text-sky-200 active:scale-95"
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border-2 border-sky-600 dark:border-sky-400 bg-sky-50 dark:bg-sky-950/60 px-2.5 py-1.5 text-xs font-extrabold text-sky-900 dark:text-sky-200 active:scale-95"
                 >
                   統一設價錢
                 </button>
                 <button
                   type="button"
                   onClick={() => void copyHutOrderSummary()}
-                  className="inline-flex min-h-[38px] items-center gap-1 rounded-xl bg-slate-900 dark:bg-sky-500 px-3 py-1.5 text-xs font-extrabold text-white dark:text-slate-950 active:scale-95"
+                  className="inline-flex min-h-[40px] items-center justify-center gap-1 rounded-xl border-2 border-transparent bg-slate-900 dark:bg-sky-500 px-3 py-1.5 text-xs font-extrabold text-white dark:text-slate-950 active:scale-95"
                 >
                   <Copy className="h-3.5 w-3.5" />
                   複製協作清單

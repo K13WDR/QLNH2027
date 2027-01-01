@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ban,
   Check,
@@ -6,17 +6,22 @@ import {
   ChevronUp,
   Eye,
   Filter,
+  Plus,
   Scale,
   Search,
   Snowflake,
+  Trash2,
   UserCheck,
   Users,
+  X,
 } from 'lucide-react';
 import { getCarPalette } from '../../constants/colors';
 import { useApp } from '../../context/AppContext';
 import type { PersonalGearCatalogItem, PersonalGearEntry } from '../../types/schema';
+import { generateUniqueId } from '../../utils/id';
 import { calculateMemberWeightBreakdown } from '../../utils/weight';
 import { MemberBadge } from '../layout/MemberBadge';
+import { ModalPortal } from '../common/ModalPortal';
 
 type FilterMode = 'all' | 'snow' | 'unpacked' | 'skipped';
 
@@ -29,8 +34,13 @@ type PersonalGearField =
   | '備用裝備重量g'
   | '不攜帶';
 
+interface DisplayPersonalGearItem extends PersonalGearCatalogItem {
+  isCustom?: boolean;
+  customRecordId?: string;
+}
+
 interface GearRowEditorProps {
-  item: PersonalGearCatalogItem;
+  item: DisplayPersonalGearItem;
   entry?: PersonalGearEntry;
   memberId: string;
   onSaveField: (
@@ -38,9 +48,16 @@ interface GearRowEditorProps {
     field: PersonalGearField,
     value: string | boolean | number,
   ) => void;
+  onDeleteCustom?: (recordId: string, itemName: string) => void;
 }
 
-function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProps) {
+function GearRowEditor({
+  item,
+  entry,
+  memberId,
+  onSaveField,
+  onDeleteCustom,
+}: GearRowEditorProps) {
   const [expanded, setExpanded] = useState(false);
   const [primaryText, setPrimaryText] = useState(entry?.主裝備 || '');
   const [backupText, setBackupText] = useState(entry?.備用裝備 || '');
@@ -145,9 +162,6 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
         >
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                {item.目錄ID}
-              </span>
               <h4
                 className={`text-sm font-extrabold leading-snug break-words ${
                   skipped
@@ -157,6 +171,11 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
               >
                 {item.裝備項目}
               </h4>
+              {item.isCustom && (
+                <span className="inline-flex items-center rounded-full bg-indigo-100 dark:bg-indigo-900/70 px-2 py-0.5 text-xs font-extrabold text-indigo-800 dark:text-indigo-200">
+                  自訂
+                </span>
+              )}
               {item.雪季必備 && !skipped && (
                 <span className="inline-flex items-center gap-0.5 rounded-full bg-sky-100 dark:bg-sky-900/70 px-2 py-0.5 text-xs font-extrabold text-sky-900 dark:text-sky-200">
                   <Snowflake className="h-3 w-3" />
@@ -372,6 +391,17 @@ function GearRowEditor({ item, entry, memberId, onSaveField }: GearRowEditorProp
                 + 新增個人備註
               </button>
             )}
+
+            {item.isCustom && item.customRecordId && onDeleteCustom && (
+              <button
+                type="button"
+                onClick={() => onDeleteCustom(item.customRecordId!, item.裝備項目)}
+                className="ml-auto inline-flex min-h-[48px] items-center gap-1 rounded-xl border border-rose-300 dark:border-rose-700 bg-rose-50 dark:bg-rose-950/40 px-3 py-2 text-xs font-extrabold text-rose-700 dark:text-rose-300 active:scale-95"
+              >
+                <Trash2 className="h-3.5 w-3.5 shrink-0" />
+                刪除自訂裝備
+              </button>
+            )}
           </div>
         </div>
       )}
@@ -394,6 +424,19 @@ export function PersonalGearTab() {
   const [searchTerm, setSearchTerm] = useState('');
   const [collapsedCategories, setCollapsedCategories] = useState<Record<string, boolean>>({});
   const [leaderCatalogId, setLeaderCatalogId] = useState<string>('');
+
+  // 自主新增個人裝備彈窗
+  const [customModalOpen, setCustomModalOpen] = useState(false);
+  const [customModalDirty, setCustomModalDirty] = useState(false);
+  const [customDraft, setCustomDraft] = useState({
+    自訂分類: '自主新增',
+    自訂裝備名稱: '',
+    主裝備: '',
+    主裝備重量g: '',
+    備用裝備: '',
+    備用裝備重量g: '',
+    備註: '',
+  });
 
   // 切換登入身分時，自動將個人裝備清單切至該隊員
   useEffect(() => {
@@ -427,11 +470,40 @@ export function PersonalGearTab() {
     return map;
   }, [entries]);
 
+  const catalogCategories = useMemo(() => {
+    const set = new Set<string>(['自主新增']);
+    for (const c of catalog) {
+      if (c.分類) set.add(c.分類);
+    }
+    return Array.from(set);
+  }, [catalog]);
+
+  // 合併「自主新增裝備」與官方 60 項建議清單（自訂項目僅顯示於該隊員清單）
+  const combinedItems = useMemo<DisplayPersonalGearItem[]>(() => {
+    const catalogIdSet = new Set(catalog.map((c) => c.目錄ID));
+    const customItems: DisplayPersonalGearItem[] = entries
+      .filter(
+        (e) =>
+          e.人員ID === selectedMemberId &&
+          (Boolean(e.自訂裝備名稱?.trim()) || !catalogIdSet.has(e.目錄ID)),
+      )
+      .map((e) => ({
+        目錄ID: e.目錄ID,
+        分類: (e.自訂分類 || '').trim() || '自主新增',
+        裝備項目: (e.自訂裝備名稱 || '').trim() || e.主裝備 || '自主新增裝備',
+        雪季必備: false,
+        預設規格備註: '',
+        isCustom: true,
+        customRecordId: e.紀錄ID,
+      }));
+    return [...customItems, ...catalog];
+  }, [catalog, entries, selectedMemberId]);
+
   const activeMember = members.find((m) => m.人員ID === selectedMemberId);
   const activeVehicle = vehicles.find((v) => v.車輛ID === activeMember?.搭乘車輛ID);
   const activePalette = getCarPalette(activeVehicle?.色系標籤);
 
-  // 計算當前隊員完成度與負重估算（以實際要攜帶的項目為分母，標記「不攜帶」不計入未打包與重量）
+  // 計算當前隊員完成度與負重估算（含自主新增裝備，並以實際要攜帶項目為分母）
   const stats = useMemo(() => {
     let packedAll = 0;
     let skippedAll = 0;
@@ -439,7 +511,7 @@ export function PersonalGearTab() {
     let snowTotal = 0;
     let snowPacked = 0;
 
-    for (const item of catalog) {
+    for (const item of combinedItems) {
       const entry = entryLookup.get(`${selectedMemberId}__${item.目錄ID}`);
       const isSkipped = Boolean(entry?.不攜帶);
       const isPacked = !isSkipped && Boolean(entry?.已打包確認);
@@ -456,7 +528,7 @@ export function PersonalGearTab() {
       }
     }
 
-    const needTotal = catalog.length - skippedAll;
+    const needTotal = combinedItems.length - skippedAll;
 
     const weight = calculateMemberWeightBreakdown(
       selectedMemberId,
@@ -466,7 +538,7 @@ export function PersonalGearTab() {
     );
 
     return {
-      total: catalog.length,
+      total: combinedItems.length,
       needTotal,
       skippedAll,
       packedAll,
@@ -479,21 +551,21 @@ export function PersonalGearTab() {
       mealWeightG: weight.mealWeightG,
       totalWeightG: weight.totalWeightG,
     };
-  }, [catalog, entryLookup, selectedMemberId, entries, data.團體裝備, data.餐食規劃]);
+  }, [combinedItems, entryLookup, selectedMemberId, entries, data.團體裝備, data.餐食規劃]);
 
   // 篩選並依分類分群
   const groupedCatalog = useMemo(() => {
     const keyword = searchTerm.trim().toLowerCase();
-    const groups = new Map<string, PersonalGearCatalogItem[]>();
+    const groups = new Map<string, DisplayPersonalGearItem[]>();
 
-    for (const item of catalog) {
+    for (const item of combinedItems) {
       const entry = entryLookup.get(`${selectedMemberId}__${item.目錄ID}`);
       const isSkipped = Boolean(entry?.不攜帶);
       if (filterMode === 'snow' && (!item.雪季必備 || isSkipped)) continue;
       if (filterMode === 'unpacked' && (entry?.已打包確認 || isSkipped)) continue;
       if (filterMode === 'skipped' && !isSkipped) continue;
       if (keyword) {
-        const hay = `${item.目錄ID} ${item.分類} ${item.裝備項目} ${item.預設規格備註} ${entry?.主裝備 || ''} ${entry?.備用裝備 || ''}`.toLowerCase();
+        const hay = `${item.分類} ${item.裝備項目} ${item.預設規格備註} ${entry?.主裝備 || ''} ${entry?.備用裝備 || ''}`.toLowerCase();
         if (!hay.includes(keyword)) continue;
       }
 
@@ -502,7 +574,55 @@ export function PersonalGearTab() {
     }
 
     return Array.from(groups.entries());
-  }, [catalog, entryLookup, selectedMemberId, filterMode, searchTerm]);
+  }, [combinedItems, entryLookup, selectedMemberId, filterMode, searchTerm]);
+
+  function openCustomGearModal() {
+    if (!selectedMemberId) return;
+    setCustomModalDirty(false);
+    setCustomDraft({
+      自訂分類: '自主新增',
+      自訂裝備名稱: '',
+      主裝備: '',
+      主裝備重量g: '',
+      備用裝備: '',
+      備用裝備重量g: '',
+      備註: '',
+    });
+    setCustomModalOpen(true);
+  }
+
+  function handleAddCustomGear(e: React.FormEvent) {
+    e.preventDefault();
+    if (!selectedMemberId) return;
+    const itemName = customDraft.自訂裝備名稱.trim();
+    if (!itemName) return;
+
+    const customCatId = generateUniqueId('CUSTOM', selectedMemberId);
+    const recordId = `${selectedMemberId}_${customCatId}`;
+    mutateRecord('個人裝備填寫', 'upsert', recordId, {
+      人員ID: selectedMemberId,
+      目錄ID: customCatId,
+      自訂裝備名稱: itemName,
+      自訂分類: customDraft.自訂分類.trim() || '自主新增',
+      主裝備: customDraft.主裝備.trim(),
+      備用裝備: customDraft.備用裝備.trim(),
+      已打包確認: false,
+      備註: customDraft.備註.trim(),
+      主裝備重量g: Math.max(0, Number(customDraft.主裝備重量g) || 0),
+      備用裝備重量g: Math.max(0, Number(customDraft.備用裝備重量g) || 0),
+      不攜帶: false,
+    });
+
+    setCustomModalDirty(false);
+    setCustomModalOpen(false);
+    showToast(`已新增自訂裝備「${itemName}」`);
+  }
+
+  function handleDeleteCustomGear(recordId: string, itemName: string) {
+    if (!window.confirm(`確定要刪除自主新增的「${itemName}」嗎？`)) return;
+    mutateRecord('個人裝備填寫', 'delete', recordId);
+    showToast(`已刪除自訂裝備「${itemName}」`);
+  }
 
   function handleSaveField(
     catalogId: string,
@@ -723,33 +843,44 @@ export function PersonalGearTab() {
             </div>
           </section>
 
-          {/* 篩選與搜尋列 */}
+          {/* 篩選、搜尋與自主新增列 */}
           <section className="space-y-2">
-            <div className="flex flex-wrap gap-2">
-              {(
-                [
-                  { key: 'all', label: `全部 (${catalog.length})` },
-                  { key: 'snow', label: `★ 雪季必備 (${stats.snowTotal})` },
-                  { key: 'unpacked', label: `未打包 (${stats.needTotal - stats.packedAll})` },
-                  ...(stats.skippedAll > 0
-                    ? [{ key: 'skipped' as const, label: `不攜帶 (${stats.skippedAll})` }]
-                    : []),
-                ] as const
-              ).map((btn) => (
-                <button
-                  key={btn.key}
-                  type="button"
-                  onClick={() => setFilterMode(btn.key)}
-                  className={`inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-xs font-extrabold transition-all active:scale-95 ${
-                    filterMode === btn.key
-                      ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950 shadow-sm'
-                      : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
-                  }`}
-                >
-                  <Filter className="h-3 w-3" />
-                  {btn.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                {(
+                  [
+                    { key: 'all', label: `全部 (${stats.total})` },
+                    { key: 'snow', label: `★ 雪季必備 (${stats.snowTotal})` },
+                    { key: 'unpacked', label: `未打包 (${stats.needTotal - stats.packedAll})` },
+                    ...(stats.skippedAll > 0
+                      ? [{ key: 'skipped' as const, label: `不攜帶 (${stats.skippedAll})` }]
+                      : []),
+                  ] as const
+                ).map((btn) => (
+                  <button
+                    key={btn.key}
+                    type="button"
+                    onClick={() => setFilterMode(btn.key)}
+                    className={`inline-flex items-center gap-1 rounded-full px-3.5 py-2 text-xs font-extrabold transition-all active:scale-95 ${
+                      filterMode === btn.key
+                        ? 'bg-slate-900 text-white dark:bg-sky-500 dark:text-slate-950 shadow-sm'
+                        : 'bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200'
+                    }`}
+                  >
+                    <Filter className="h-3 w-3" />
+                    {btn.label}
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                onClick={openCustomGearModal}
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl bg-indigo-700 dark:bg-indigo-400 px-3 py-1.5 text-xs font-extrabold text-white dark:text-slate-950 shadow-sm active:scale-95"
+              >
+                <Plus className="h-4 w-4 shrink-0" />
+                自主新增裝備
+              </button>
             </div>
 
             <div className="relative">
@@ -822,6 +953,7 @@ export function PersonalGearTab() {
                             entry={entryLookup.get(`${selectedMemberId}__${item.目錄ID}`)}
                             memberId={selectedMemberId}
                             onSaveField={handleSaveField}
+                            onDeleteCustom={handleDeleteCustomGear}
                           />
                         ))}
                       </div>
@@ -1014,6 +1146,161 @@ export function PersonalGearTab() {
           )}
         </section>
       )}
+
+      {/* 自主新增個人裝備 Modal */}
+      <ModalPortal
+        isOpen={customModalOpen}
+        onClose={() => setCustomModalOpen(false)}
+        isDirty={customModalDirty}
+      >
+        <div className="modal-sheet">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+            <h3 className="text-lg font-extrabold text-slate-900 dark:text-white">
+              自主新增個人裝備
+            </h3>
+            <button
+              type="button"
+              onClick={() => setCustomModalOpen(false)}
+              className="flex h-12 w-12 items-center justify-center rounded-xl text-slate-600 dark:text-slate-300"
+              aria-label="關閉"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
+
+          <form
+            onSubmit={handleAddCustomGear}
+            onChange={() => setCustomModalDirty(true)}
+            className="mt-4 space-y-3.5"
+          >
+            <p className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+              僅加入「{activeMember?.姓名 || '目前隊員'}」的個人裝備清單，並自動納入負重與打包進度計算。
+            </p>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                裝備名稱 *
+              </label>
+              <input
+                type="text"
+                required
+                value={customDraft.自訂裝備名稱}
+                onChange={(e) =>
+                  setCustomDraft({ ...customDraft, 自訂裝備名稱: e.target.value })
+                }
+                placeholder="例：運動相機、空拍機、護膝、個人常備藥..."
+                className="input-field"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                分類（可選現有分類或保留「自主新增」）
+              </label>
+              <select
+                value={customDraft.自訂分類}
+                onChange={(e) => setCustomDraft({ ...customDraft, 自訂分類: e.target.value })}
+                className="input-field text-sm font-bold"
+              >
+                {catalogCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="col-span-2">
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  主裝備型號／規格（選填）
+                </label>
+                <input
+                  type="text"
+                  value={customDraft.主裝備}
+                  onChange={(e) => setCustomDraft({ ...customDraft, 主裝備: e.target.value })}
+                  placeholder="例：DJI Osmo Action 5"
+                  className="input-field text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  主克重 (g)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  value={customDraft.主裝備重量g}
+                  onChange={(e) =>
+                    setCustomDraft({ ...customDraft, 主裝備重量g: e.target.value })
+                  }
+                  placeholder="0"
+                  className="input-field text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="col-span-2">
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  備用裝備／配件（選填）
+                </label>
+                <input
+                  type="text"
+                  value={customDraft.備用裝備}
+                  onChange={(e) => setCustomDraft({ ...customDraft, 備用裝備: e.target.value })}
+                  placeholder="例：備用電池 x2"
+                  className="input-field text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                  備克重 (g)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  inputMode="numeric"
+                  value={customDraft.備用裝備重量g}
+                  onChange={(e) =>
+                    setCustomDraft({ ...customDraft, 備用裝備重量g: e.target.value })
+                  }
+                  placeholder="0"
+                  className="input-field text-sm"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
+                備註（選填）
+              </label>
+              <input
+                type="text"
+                value={customDraft.備註}
+                onChange={(e) => setCustomDraft({ ...customDraft, 備註: e.target.value })}
+                placeholder="例：睡覺放睡袋防掉電..."
+                className="input-field text-sm"
+              />
+            </div>
+
+            <div className="flex gap-2 pt-2">
+              <button type="submit" className="btn-primary flex-1">
+                <Plus className="h-4 w-4" />
+                加入個人清單
+              </button>
+              <button
+                type="button"
+                onClick={() => setCustomModalOpen(false)}
+                className="btn-secondary"
+              >
+                取消
+              </button>
+            </div>
+          </form>
+        </div>
+      </ModalPortal>
     </div>
   );
 }

@@ -32,7 +32,15 @@ import {
 import { CAR_COLOR_OPTIONS, getCarPalette, MORANDI_COLORS } from '../../constants/colors';
 import { findMountainSpot, TAIWAN_MOUNTAIN_SPOTS } from '../../constants/taiwanMountains';
 import { useApp } from '../../context/AppContext';
-import type { BloodType, CarColorTag, Member, SafetyCheckInStatus, TripInfo, Vehicle } from '../../types/schema';
+import {
+  CHARTER_DRIVER_ID,
+  type BloodType,
+  type CarColorTag,
+  type Member,
+  type SafetyCheckInStatus,
+  type TripInfo,
+  type Vehicle,
+} from '../../types/schema';
 import { buildStayBehindReportText, downloadInsuranceCsv } from '../../utils/exportHelpers';
 import { formatTaiwanDateTime, getTaiwanTodayString } from '../../utils/date';
 import { generateUniqueId } from '../../utils/id';
@@ -100,6 +108,7 @@ export function TripTab() {
     集合地圖連結: '',
     主駕駛ID: '',
     副駕駛ID: '',
+    車資代付者ID: '',
     座位上限: 4,
     油錢過路停車總計: 0,
     備註: '',
@@ -268,6 +277,7 @@ export function TripTab() {
       集合地圖連結: '',
       主駕駛ID: '',
       副駕駛ID: '',
+      車資代付者ID: '',
       座位上限: 4,
       油錢過路停車總計: 0,
       備註: '',
@@ -285,6 +295,7 @@ export function TripTab() {
       集合地圖連結: v.集合地圖連結 || '',
       主駕駛ID: v.主駕駛ID,
       副駕駛ID: v.副駕駛ID,
+      車資代付者ID: v.車資代付者ID || '',
       座位上限: Number(v.座位上限) || 4,
       油錢過路停車總計: Number(v.油錢過路停車總計) || 0,
       備註: v.備註,
@@ -296,10 +307,12 @@ export function TripTab() {
     e.preventDefault();
     if (!vehicleDraft.車輛名稱.trim()) return;
     const id = editingVehicleId || generateUniqueId('C', myMemberId);
+    const isCharter = vehicleDraft.主駕駛ID === CHARTER_DRIVER_ID;
     mutateRecord('車輛', editingVehicleId ? 'patch' : 'upsert', id, {
       ...vehicleDraft,
       車輛名稱: vehicleDraft.車輛名稱.trim(),
       集合地圖連結: (vehicleDraft.集合地圖連結 || '').trim(),
+      車資代付者ID: isCharter ? (vehicleDraft.車資代付者ID || '').trim() : '',
       座位上限: Math.max(1, Number(vehicleDraft.座位上限) || 1),
       油錢過路停車總計: Math.max(0, Number(vehicleDraft.油錢過路停車總計) || 0),
     });
@@ -781,24 +794,25 @@ export function TripTab() {
                   {trip?.緊急聯絡人 || '未設定緊急聯絡人'}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-2">
-                <div className="flex items-start gap-2 min-w-0 flex-1">
-                  <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+              <div className="flex items-start gap-2 sm:col-span-2">
+                <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-emerald-600 dark:text-emerald-400" />
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
                   <span className="font-semibold text-slate-800 dark:text-slate-200 break-words">
                     總集合：{trip?.總集合地點 || '未設定'}
                   </span>
+                  {buildGoogleMapsUrl(trip?.總集合地圖連結, trip?.總集合地點) && (
+                    <a
+                      href={buildGoogleMapsUrl(trip?.總集合地圖連結, trip?.總集合地點)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      title="開啟 Google 地圖"
+                      aria-label="在 Google 地圖開啟總集合地點"
+                      className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 active:scale-95"
+                    >
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  )}
                 </div>
-                {buildGoogleMapsUrl(trip?.總集合地圖連結, trip?.總集合地點) && (
-                  <a
-                    href={buildGoogleMapsUrl(trip?.總集合地圖連結, trip?.總集合地點)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-emerald-50 dark:bg-emerald-950/40 px-3 py-1.5 text-xs font-extrabold text-emerald-800 dark:text-emerald-200 active:scale-95"
-                  >
-                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                    Google 地圖
-                  </a>
-                )}
               </div>
             </div>
 
@@ -1003,7 +1017,7 @@ export function TripTab() {
                         {v.車輛名稱}
                       </h3>
                       <div className="mt-0.5 text-xs font-bold text-slate-700 dark:text-slate-200">
-                        {v.色系標籤}車 · {v.車輛ID}
+                        {v.色系標籤}車
                       </div>
                     </div>
                   </div>
@@ -1030,28 +1044,35 @@ export function TripTab() {
                 <div className="p-4 space-y-3">
                   {/* 集合地點與駕駛 */}
                   <div className="space-y-2 text-sm">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-start gap-2 min-w-0 flex-1">
-                        <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-300" />
+                    <div className="flex items-start gap-2">
+                      <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-300" />
+                      <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
                         <span className="font-bold text-slate-900 dark:text-slate-100 break-words">
                           集合出發：{v.集合出發地點 || '未填寫'}
                         </span>
+                        {buildGoogleMapsUrl(v.集合地圖連結, v.集合出發地點) && (
+                          <a
+                            href={buildGoogleMapsUrl(v.集合地圖連結, v.集合出發地點)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            title="開啟 Google 地圖"
+                            aria-label={`在 Google 地圖開啟${v.車輛名稱}集合出發地點`}
+                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white/85 dark:bg-slate-900/80 text-emerald-700 dark:text-emerald-300 active:scale-95"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        )}
                       </div>
-                      {buildGoogleMapsUrl(v.集合地圖連結, v.集合出發地點) && (
-                        <a
-                          href={buildGoogleMapsUrl(v.集合地圖連結, v.集合出發地點)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-xl border border-emerald-300 dark:border-emerald-700 bg-white/85 dark:bg-slate-900/80 px-3 py-1.5 text-xs font-extrabold text-emerald-800 dark:text-emerald-200 active:scale-95"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5 shrink-0" />
-                          Google 地圖
-                        </a>
-                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="font-bold text-slate-600 dark:text-slate-300">主駕：</span>
-                      <MemberBadge memberId={v.主駕駛ID} members={members} vehicles={vehicles} />
+                      {v.主駕駛ID === CHARTER_DRIVER_ID ? (
+                        <span className="inline-flex items-center gap-1 rounded-full border border-teal-300 dark:border-teal-700 bg-teal-100 dark:bg-teal-950/70 px-2.5 py-0.5 text-xs font-extrabold text-teal-900 dark:text-teal-200">
+                          包車司機
+                        </span>
+                      ) : (
+                        <MemberBadge memberId={v.主駕駛ID} members={members} vehicles={vehicles} />
+                      )}
                       <span className="font-bold text-slate-600 dark:text-slate-300 ml-1">副駕：</span>
                       <MemberBadge memberId={v.副駕駛ID} members={members} vehicles={vehicles} fallbackText="無" />
                     </div>
@@ -1098,7 +1119,13 @@ export function TripTab() {
                         ${totalFare.toLocaleString()}
                       </div>
                       <div className="text-xs text-slate-500 dark:text-slate-600 dark:text-slate-300">
-                        計入主駕代付
+                        {v.主駕駛ID === CHARTER_DRIVER_ID
+                          ? v.車資代付者ID
+                            ? `計入 ${members.find((x) => x.人員ID === v.車資代付者ID)?.姓名 || '隊員'} 代付`
+                            : totalFare > 0
+                              ? '未指定代付隊員'
+                              : '包車'
+                          : '計入主駕代付'}
                       </div>
                     </div>
 
@@ -1232,7 +1259,7 @@ export function TripTab() {
                           </span>
                         )}
                         <span className="text-xs font-semibold text-slate-600 dark:text-slate-300 whitespace-nowrap">
-                          {m.人員ID} · {m.出發地 || '未填出發地'}
+                          {m.出發地 || '未填出發地'}
                           {m.性別 ? ` · ${m.性別}` : ''}
                           {m.年紀 ? ` · ${m.年紀}歲` : ''}
                         </span>
@@ -1456,16 +1483,25 @@ export function TripTab() {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-600 dark:text-slate-300">
-                    主駕駛（車資代付者）
+                    主駕駛
                   </label>
                   <select
                     value={vehicleDraft.主駕駛ID}
-                    onChange={(e) =>
-                      setVehicleDraft({ ...vehicleDraft, 主駕駛ID: e.target.value })
-                    }
+                    onChange={(e) => {
+                      const nextDriver = e.target.value;
+                      setVehicleDraft({
+                        ...vehicleDraft,
+                        主駕駛ID: nextDriver,
+                        車資代付者ID:
+                          nextDriver === CHARTER_DRIVER_ID
+                            ? vehicleDraft.車資代付者ID || myMemberId || members[0]?.人員ID || ''
+                            : '',
+                      });
+                    }}
                     className="input-field text-sm"
                   >
                     <option value="">— 未指定 —</option>
+                    <option value={CHARTER_DRIVER_ID}>包車司機（非隊員）</option>
                     {members.map((m) => (
                       <option key={m.人員ID} value={m.人員ID}>
                         {m.姓名}
@@ -1493,6 +1529,28 @@ export function TripTab() {
                   </select>
                 </div>
               </div>
+
+              {vehicleDraft.主駕駛ID === CHARTER_DRIVER_ID && (
+                <div className="rounded-xl border border-teal-300 dark:border-teal-700 bg-teal-50/60 dark:bg-teal-950/30 p-3 space-y-1.5">
+                  <label className="block text-xs font-extrabold text-teal-900 dark:text-teal-200">
+                    包車車資代付隊員（計入分帳用，選填）
+                  </label>
+                  <select
+                    value={vehicleDraft.車資代付者ID || ''}
+                    onChange={(e) =>
+                      setVehicleDraft({ ...vehicleDraft, 車資代付者ID: e.target.value })
+                    }
+                    className="input-field text-sm font-bold"
+                  >
+                    <option value="">— 暫不計入分帳（或改於分帳頁登錄）—</option>
+                    {members.map((m) => (
+                      <option key={m.人員ID} value={m.人員ID}>
+                        {m.姓名}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 gap-3">
                 <div>

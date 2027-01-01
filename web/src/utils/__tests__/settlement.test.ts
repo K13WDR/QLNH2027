@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { Expense, Member, MemberOrderItem, RepaymentRecord, Vehicle } from '../../types/schema';
+import {
+  CHARTER_DRIVER_ID,
+  type Expense,
+  type Member,
+  type MemberOrderItem,
+  type RepaymentRecord,
+  type Vehicle,
+} from '../../types/schema';
 import { calculateSettlement, formatSplitMemberIds, parseSplitMemberIds } from '../settlement';
 
 const sampleMembers: Member[] = [
@@ -166,6 +173,33 @@ describe('settlement calculations', () => {
       fromMemberId: 'M03',
       toMemberId: 'M01',
       amount: 300,
+    });
+  });
+
+  it('splits charter driver vehicle fare using specified 車資代付者ID', () => {
+    const charterVehicles: Vehicle[] = [
+      {
+        車輛ID: 'C01',
+        車輛名稱: '包車九人座',
+        色系標籤: '藍',
+        集合出發地點: '台北車站',
+        主駕駛ID: CHARTER_DRIVER_ID,
+        副駕駛ID: '',
+        車資代付者ID: 'M02',
+        座位上限: 8,
+        油錢過路停車總計: 6000,
+        備註: '',
+      },
+    ];
+    // M01 & M02 搭 C01，由 M02 代付 6000 → 每人應攤 3000 → M01 應轉給 M02 3000
+    const result = calculateSettlement(sampleMembers, charterVehicles, [], [], []);
+    expect(result.totalCarFareAmount).toBe(6000);
+    expect(result.netChecksum).toBe(0);
+    expect(result.transfers).toHaveLength(1);
+    expect(result.transfers[0]).toMatchObject({
+      fromMemberId: 'M01',
+      toMemberId: 'M02',
+      amount: 3000,
     });
   });
 });
