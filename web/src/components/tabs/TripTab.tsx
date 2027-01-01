@@ -1005,8 +1005,8 @@ export function TripTab() {
                 key={v.車輛ID}
                 className={`overflow-hidden rounded-2xl border-2 shadow-sm ${palette.cardBg} ${palette.cardBorder}`}
               >
-                {/* 莫蘭迪標題列（車名可換行兩行，編輯／刪除按鈕 ≥ 48px 且拉開間距） */}
-                <div className={`flex items-start justify-between gap-2 px-4 py-3 ${palette.headerBg}`}>
+                {/* 莫蘭迪標題列（車名可換行兩行；集合出發整塊做為 Google 地圖按鈕置於靠右） */}
+                <div className={`flex flex-wrap items-center justify-between gap-2 px-4 py-3 ${palette.headerBg}`}>
                   <div className="flex items-start gap-2.5 min-w-0 flex-1">
                     <span
                       className="mt-1 h-4 w-4 rounded-full shrink-0 ring-2 ring-white/80 dark:ring-slate-900"
@@ -1021,7 +1021,30 @@ export function TripTab() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2.5 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 ml-auto shrink-0">
+                    {(() => {
+                      const mapUrl = buildGoogleMapsUrl(v.集合地圖連結, v.集合出發地點);
+                      const labelText = `集合出發：${v.集合出發地點 || '未填寫'}`;
+                      return mapUrl ? (
+                        <a
+                          href={mapUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          title="點擊開啟 Google 地圖"
+                          aria-label={`在 Google 地圖開啟${v.車輛名稱}${labelText}`}
+                          className="inline-flex max-w-[200px] sm:max-w-[260px] items-center gap-1.5 rounded-xl border border-emerald-400/90 dark:border-emerald-600 bg-white/90 dark:bg-slate-900/85 px-2.5 py-1.5 text-xs font-extrabold text-slate-900 dark:text-slate-100 hover:bg-emerald-50 dark:hover:bg-emerald-950/60 active:scale-95 transition-all"
+                        >
+                          <MapPin className="h-3.5 w-3.5 shrink-0 text-emerald-700 dark:text-emerald-400" />
+                          <span className="truncate">{labelText}</span>
+                          <ExternalLink className="h-3 w-3 shrink-0 text-emerald-700 dark:text-emerald-400 opacity-80" />
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-xl border border-slate-300/80 dark:border-slate-600 bg-white/75 dark:bg-slate-900/70 px-2.5 py-1.5 text-xs font-bold text-slate-600 dark:text-slate-300">
+                          <MapPin className="h-3.5 w-3.5 shrink-0 opacity-70" />
+                          <span>{labelText}</span>
+                        </span>
+                      );
+                    })()}
                     <button
                       type="button"
                       onClick={() => openEditVehicle(v)}
@@ -1042,40 +1065,18 @@ export function TripTab() {
                 </div>
 
                 <div className="p-4 space-y-3">
-                  {/* 集合地點與駕駛 */}
-                  <div className="space-y-2 text-sm">
-                    <div className="flex items-start gap-2">
-                      <MapPin className="h-4 w-4 mt-0.5 shrink-0 text-slate-600 dark:text-slate-300" />
-                      <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
-                        <span className="font-bold text-slate-900 dark:text-slate-100 break-words">
-                          集合出發：{v.集合出發地點 || '未填寫'}
-                        </span>
-                        {buildGoogleMapsUrl(v.集合地圖連結, v.集合出發地點) && (
-                          <a
-                            href={buildGoogleMapsUrl(v.集合地圖連結, v.集合出發地點)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="開啟 Google 地圖"
-                            aria-label={`在 Google 地圖開啟${v.車輛名稱}集合出發地點`}
-                            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-emerald-300 dark:border-emerald-700 bg-white/85 dark:bg-slate-900/80 text-emerald-700 dark:text-emerald-300 active:scale-95"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="font-bold text-slate-600 dark:text-slate-300">主駕：</span>
-                      {v.主駕駛ID === CHARTER_DRIVER_ID ? (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-teal-300 dark:border-teal-700 bg-teal-100 dark:bg-teal-950/70 px-2.5 py-0.5 text-xs font-extrabold text-teal-900 dark:text-teal-200">
-                          包車司機
-                        </span>
-                      ) : (
-                        <MemberBadge memberId={v.主駕駛ID} members={members} vehicles={vehicles} />
-                      )}
-                      <span className="font-bold text-slate-600 dark:text-slate-300 ml-1">副駕：</span>
-                      <MemberBadge memberId={v.副駕駛ID} members={members} vehicles={vehicles} fallbackText="無" />
-                    </div>
+                  {/* 駕駛資訊 */}
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-bold text-slate-600 dark:text-slate-300">主駕：</span>
+                    {v.主駕駛ID === CHARTER_DRIVER_ID ? (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-teal-300 dark:border-teal-700 bg-teal-100 dark:bg-teal-950/70 px-2.5 py-0.5 text-xs font-extrabold text-teal-900 dark:text-teal-200">
+                        包車司機
+                      </span>
+                    ) : (
+                      <MemberBadge memberId={v.主駕駛ID} members={members} vehicles={vehicles} />
+                    )}
+                    <span className="font-bold text-slate-600 dark:text-slate-300 ml-1">副駕：</span>
+                    <MemberBadge memberId={v.副駕駛ID} members={members} vehicles={vehicles} fallbackText="無" />
                   </div>
 
                   {/* 自動計算唯讀區：座位與車資 */}
@@ -1233,8 +1234,8 @@ export function TripTab() {
                   key={m.人員ID}
                   className="px-4 py-3 space-y-2"
                 >
-                  {/* 頂部列：姓名徽章 + 編輯／刪除按鈕（窄螢幕自動換行絕不重疊） */}
-                  <div className="flex flex-wrap items-start justify-between gap-2">
+                  {/* 頂部列：姓名徽章 + 手機靠右 + 編輯／刪除按鈕（窄螢幕自動換行絕不重疊） */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <MemberBadge
@@ -1271,7 +1272,21 @@ export function TripTab() {
                       )}
                     </div>
 
-                    <div className="flex shrink-0 items-center gap-2.5 ml-auto">
+                    <div className="flex flex-wrap shrink-0 items-center gap-2 ml-auto">
+                      {m.手機 ? (
+                        <a
+                          href={`tel:${m.手機.replace(/[^0-9+]/g, '')}`}
+                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 px-2.5 py-1.5 text-xs font-extrabold text-sky-800 dark:text-sky-200 active:scale-95"
+                        >
+                          <Phone className="h-3.5 w-3.5 shrink-0" />
+                          {m.手機}
+                        </a>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 px-2 py-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                          <Phone className="h-3 w-3" />
+                          未填手機
+                        </span>
+                      )}
                       <button
                         type="button"
                         onClick={() => openEditMember(m)}
@@ -1291,30 +1306,15 @@ export function TripTab() {
                     </div>
                   </div>
 
-                  {/* 精簡橫向折行排列：手機、緊急聯絡人、緊急醫療，大幅節省垂直畫面空間 */}
-                  <div className="min-w-0 space-y-1.5">
-                    <div className="flex flex-wrap items-center gap-1.5 text-xs">
-                      {m.手機 ? (
-                        <a
-                          href={`tel:${m.手機.replace(/[^0-9+]/g, '')}`}
-                          className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-sky-300 dark:border-sky-700 bg-sky-50 dark:bg-sky-950/40 px-2.5 py-1 font-extrabold text-sky-800 dark:text-sky-200 active:scale-95"
-                        >
-                          <Phone className="h-3.5 w-3.5 shrink-0" />
-                          {m.手機}
-                        </a>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-lg bg-slate-100 dark:bg-slate-800 px-2 py-1 font-semibold text-slate-600 dark:text-slate-300">
-                          <Phone className="h-3 w-3" />
-                          未填手機
-                        </span>
-                      )}
-
-                      {(m.緊急聯絡人 || m.緊急連絡人手機) && (
+                  {/* 緊急聯絡人與緊急醫療資訊各自獨立一行，標題完整寫清楚 */}
+                  <div className="min-w-0 space-y-1.5 text-xs">
+                    {(m.緊急聯絡人 || m.緊急連絡人手機) && (
+                      <div>
                         <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 rounded-lg border border-rose-300/80 dark:border-rose-800/60 bg-rose-50/90 dark:bg-rose-950/35 px-2.5 py-1 text-rose-950 dark:text-rose-200">
                           <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-rose-700 dark:text-rose-400" />
                           <span className="font-bold">
-                            緊急：{m.緊急聯絡人 || '未填'}
-                            {m.緊急聯絡人關係 ? `(${m.緊急聯絡人關係})` : ''}
+                            緊急聯絡人：{m.緊急聯絡人 || '未填'}
+                            {m.緊急聯絡人關係 ? `（${m.緊急聯絡人關係}）` : ''}
                           </span>
                           {m.緊急連絡人手機 && (
                             <a
@@ -1325,9 +1325,11 @@ export function TripTab() {
                             </a>
                           )}
                         </span>
-                      )}
+                      </div>
+                    )}
 
-                      {m.血型同意分享 && (m.血型 || m.藥物過敏 || m.慢性病史) && (
+                    {m.血型同意分享 && (m.血型 || m.藥物過敏 || m.慢性病史) && (
+                      <div>
                         <button
                           type="button"
                           onClick={() =>
@@ -1343,12 +1345,12 @@ export function TripTab() {
                             {revealedBloodIds[m.人員ID]
                               ? [
                                   m.血型 ? `血型:${m.血型}型` : '',
-                                  m.藥物過敏 ? `過敏:${m.藥物過敏}` : '',
-                                  m.慢性病史 ? `病史:${m.慢性病史}` : '',
+                                  m.藥物過敏 ? `藥物過敏:${m.藥物過敏}` : '',
+                                  m.慢性病史 ? `慢性病史:${m.慢性病史}` : '',
                                 ]
                                   .filter(Boolean)
                                   .join(' · ')
-                              : '緊急醫療：●●'}
+                              : '緊急醫療資訊（血型／藥物過敏／慢性病史）：●●（點按檢視）'}
                           </span>
                           {revealedBloodIds[m.人員ID] ? (
                             <EyeOff className="h-3.5 w-3.5 shrink-0" />
@@ -1356,8 +1358,8 @@ export function TripTab() {
                             <Eye className="h-3.5 w-3.5 shrink-0" />
                           )}
                         </button>
-                      )}
-                    </div>
+                      </div>
+                    )}
 
                     {/* 匯款帳號（支援換行不截斷） */}
                     {(m.銀行代碼 || m.匯款帳號) && (

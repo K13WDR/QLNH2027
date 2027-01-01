@@ -876,9 +876,9 @@ export function PersonalGearTab() {
               <button
                 type="button"
                 onClick={openCustomGearModal}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl bg-indigo-700 dark:bg-indigo-400 px-3 py-1.5 text-xs font-extrabold text-white dark:text-slate-950 shadow-sm active:scale-95"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 text-xs font-extrabold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all active:scale-95"
               >
-                <Plus className="h-4 w-4 shrink-0" />
+                <Plus className="h-3.5 w-3.5 shrink-0" />
                 自主新增裝備
               </button>
             </div>
